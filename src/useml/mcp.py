@@ -9,6 +9,8 @@ same short text as `useml info`:
     useml_overview      machines, what runs, what failed in the last 24 h, projects
     useml_project       a project: methods, running runs, latest runs; with `method`, its
                         runs table, links between factors and results, versions
+    useml_protocol      a declared protocol: every model evaluated alike, the runs apart
+    useml_code          a block declared with @useml.block: its versions, its source, a diff
     useml_run           one kept run: factors, results, curves, error (+ code, configs)
     useml_experience    an experience as its machine reports it now, with its log
     useml_machine       a machine: resources, the health checks of useml there
@@ -54,6 +56,26 @@ TOOLS = [
          "benchmark": {"type": "string"},
          "metrics": {"type": "integer", "description": "metric columns (default 6)"},
          "local": {"type": "boolean"}}}},
+    {"name": "useml_protocol",
+     "description": "A project's declared protocol: for an evaluation protocol, the table of every "
+                    "model evaluated the same way (one row per model at its best run, average and "
+                    "coverage, each benchmark and metric, *best _second), and the runs kept apart "
+                    "because they changed it. Without `protocol`: the declared protocols.",
+     "inputSchema": {"type": "object", "required": ["project"], "properties": {
+         "project": {"type": "string"}, "protocol": {"type": "string"},
+         "local": {"type": "boolean"}}}},
+    {"name": "useml_code",
+     "description": "The source code of one block of a method (a part declared in the user's "
+                    "code with @useml.block, such as an encoder or a ranker): every version of it "
+                    "across runs with the best score each reached, the source of the best run's "
+                    "version, and with `against` (another version's hash) a diff. useml_project "
+                    "with a method shows, under each step, how values flow between its blocks and "
+                    "their settings. Sources exist only where the machine shares them.",
+     "inputSchema": {"type": "object", "required": ["project", "block"], "properties": {
+         "project": {"type": "string"},
+         "block": {"type": "string", "description": "its name (ranker), class or hash"},
+         "against": {"type": "string", "description": "another version's hash: what changed"},
+         "local": {"type": "boolean"}}}},
     {"name": "useml_run",
      "description": "One finished run: its factors, results, curves (first → last, best), "
                     "steps, data, configs, error. `code` adds its declaration as Python (to "
@@ -98,6 +120,18 @@ def call(name: str, arguments: dict) -> str:
             return info.bench(src, arguments["project"], arguments["benchmark"],
                               metrics=int(arguments.get("metrics") or 6))
         return info.benchmarks(src, arguments["project"])
+    if name == "useml_protocol":
+        if arguments.get("protocol"):
+            return info.protocol_table(src, arguments["project"], arguments["protocol"])
+        page = src.project(arguments["project"])
+        if page is None:
+            raise info.InfoError(f"no project {arguments['project']!r}")
+        protocols = page["project"].get("protocols") or {}
+        return "\n".join([f"PROTOCOLS of {arguments['project']}"] + [
+            f"  {n} [{p['kind']}] {p['function']} — {p.get('description', '')}" for n, p in protocols.items()]
+            or ["  none declared (useml project protocol add <name> --function module:function)"])
+    if name == "useml_code":
+        return info.code(src, arguments["project"], arguments["block"], against=arguments.get("against"))
     if name == "useml_run":
         return info.run(src, arguments["ref"], project_name=arguments.get("project"),
                         code=bool(arguments.get("code")), configs=bool(arguments.get("configs")))

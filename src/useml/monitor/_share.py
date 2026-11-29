@@ -18,6 +18,10 @@
 NEVER SENT, whatever the settings: the code snapshots of experiences, installed packages,
 environment variables, tokens. There is no group for them.
 
+OFF BY DEFAULT: the group "code" (the source of the blocks declared with @useml.block).
+It is code, not personal data, but it is then stored by Hugging Face in your private
+dataset: turn it on per machine, `useml monitor code on`.
+
 MASKING, applied to every text of the snapshot (log lines, errors, configs, results):
 the home folder → `~`, the project folders → `<project>`, the useml and data roots →
 `<useml>` / `<data>`, the hostname → `<host>`, the user name (as a word) → `<user>`, and
@@ -51,8 +55,12 @@ GROUPS = {
                 "configs and overrides, datasets, tags), the project's declaration; and when "
                 "a run ends, its record (factors, numbers, curves, configs), which the "
                 "dashboard keeps in its private dataset",
+    "code": "OFF BY DEFAULT. The source of the blocks declared with @useml.block (300 lines "
+            "at most each), sent once per version, kept in the private dataset; the "
+            "dashboard shows it when a block is opened",
 }
-DEFAULT_SHARE = list(GROUPS)
+OPT_IN = ("code",)
+DEFAULT_SHARE = [group for group in GROUPS if group not in OPT_IN]
 
 
 def settings() -> dict:

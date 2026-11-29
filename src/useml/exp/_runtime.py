@@ -266,10 +266,12 @@ def execute(folder) -> None:
             context = Context(folder, name)
             if accepts_ctx:
                 kwargs["ctx"] = context
+            from ._blocks import note_output, recording
             from ._capture import Capture
 
-            with Capture(folder, name, context=context):     # tqdm and printed metrics
+            with recording(step_dir), Capture(folder, name, context=context):  # blocks, tqdm, metrics
                 value = function(*args, **kwargs)
+                note_output(value)
             from ._architecture import capture as capture_architecture
 
             capture_architecture(value, step_dir)                # a model's blocks, if any

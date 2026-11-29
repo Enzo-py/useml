@@ -78,7 +78,7 @@ def test_a_file_that_does_not_exist_yet(tmp_path, monkeypatch):
     ("monitor.sahre", "x", "Did you mean monitor.share"),
     ("monitor.log_lines", "ten", "whole number"),
     ("hub.parallel", "maybe", "true or false"),
-    ("monitor.share", '["status", "code"]', "unknown groups"),
+    ("monitor.share", '["status", "env"]', "unknown groups"),
     ("monitor.share", '"status"', "list of strings"),
     ("store.max_size", "lots", "cannot read the size"),
     ("env.9BAD", "x", "unknown setting"),

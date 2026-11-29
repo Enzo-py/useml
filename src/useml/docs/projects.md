@@ -15,6 +15,152 @@ Four words, with an example:
   from the steps' JSON outputs, plus the last and best value of each curve
   (`train.loss.last`, `train.loss.best`).
 
+## The phases of a project
+
+Every step belongs to one of six phases, the order work flows in:
+
+| Phase | For example |
+|---|---|
+| 1. Datasets & benchmarks | downloading, loading a dataset |
+| 2. Data processing | splits, features, embeddings, caches |
+| 3. Modeling | building a model (`build`, `init`…) |
+| 4. Training | `train`, `fit`, fine-tuning |
+| 5. Evaluation on benchmarks | `evaluate`, `test`, `report`, scores |
+| 6. Custom evaluation | plots, UMAP / t-SNE of embeddings, analyses, probes |
+
+useml finds the phase from the words of the step's function (the word that comes first
+decides: `train_with_metrics` is training), else from what it writes (a step that writes
+arrays or tables processes data, whatever its name), else from the step's name. When it
+guesses wrong, say it once for the project:
+
+```bash
+useml project phase processing "*:split_step" "prepare_*"   # step names or module:function
+useml project phase processing                               # no glob: back to the guess
+```
+
+The project page starts with **the pipeline**: six tiles, each with what its phase holds
+(datasets and benchmarks; processing runs; the models recorded, with their size; training
+runs, what runs now, hours of compute; benchmarks scored; custom evaluations). A tile
+opens its phase: datasets and benchmark sheets; the processing steps; the models drawn
+as blocks; training curves side by side; the benchmarks; **the figures** the custom
+evaluations wrote (PNG files in the step's folder, fetched from the machines that still
+have them). `useml info project <p>` starts with the same pipeline as text.
+
+## Protocols: evaluate every model the same way
+
+A protocol is one way to evaluate (or to process data), written once for the project.
+For example, `standard` = the function `evals:score_on` with `split="test"` and
+`limit=1000`, scored on the benchmarks `cifar*` and `svhn`, metric `accuracy`. Every run
+that uses it is measured in the same conditions, so its scores can stand in one table.
+
+```bash
+useml project protocol add standard -f evals:score_on -a split=test -a limit=1000
+useml project protocol set standard -m accuracy -b "cifar*" -b svhn -d "Test splits"
+useml project protocol add features -k processing -f prep:embed -a batch=64
+useml project protocol show            # set <name> … to change one, rm <name> to remove it
+```
+
+In the experience, the protocol is a step like any other:
+
+```python
+from useml import projects
+
+with exp.experience("wide/w16", method="wide") as e:
+    model = e.step(train, width=16)
+    e.step(projects.protocol("standard"), model)     # the step is named "standard"
+```
+
+The fixed arguments come from the declaration; the call adds the others (the model). A
+call that changes a fixed argument (`limit=10` for a quick try) still runs, but the run
+is recorded as `changed limit`: it no longer follows the protocol.
+
+The evaluation phase of the dashboard shows one table per protocol, like a paper's
+benchmark table: one row per model at its best run (the best average of the main metric
+over the benchmarks), a column per benchmark and metric, the best in bold and the second
+underlined, how many benchmarks each model covers, and LaTeX or Markdown export. Runs that
+are not comparable are listed apart, with the reason: an argument changed, another
+definition of the protocol (it was edited since), or another version of its code. The
+same table as text: `useml info protocol <project> standard` (and the `useml_protocol`
+MCP tool).
+
+The kind sets the phase: an `evaluation` protocol is an evaluation on benchmarks, a
+`processing` one is data processing (its page lists the runs that used it and its code
+versions).
+
+## Blocks: the parts of a method, declared in the code
+
+A method is often a few parts that pass values to each other. For a document search: an
+encoder for the query, one for the document, and a ranker that compares them. Each part
+is a **block**. Declare it with `useml.block` on its class (or on a function):
+
+```python
+from useml import block
+
+@block("query encoder")
+class QueryEncoder:
+    def __init__(self, dim=256, lowercase=True): ...
+    def encode(self, query): ...
+
+@block("document encoder")
+class DocumentEncoder:
+    def __init__(self, dim=256): ...
+    def encode(self, document): ...
+
+@block("ranker", outputs="score")
+class Ranker:
+    def __init__(self, temperature=0.05): ...
+    def score(self, query_vector, document_vector): ...
+```
+
+Nothing else changes: build and call them as before, in the steps of an experience.
+useml then records, per step:
+
+- **the flow**: which block's output went into which block's argument. useml sees it by
+  following the values: what `QueryEncoder.encode` returned is what `Ranker.score`
+  received as `query_vector`, so there is an arrow `query encoder → ranker` labelled
+  `query_vector`. An argument no block made is an input (`query`); a value no block took
+  is an output (`score`). A block called by another block is drawn inside it;
+- **the settings** of each block: the arguments of its `__init__`, defaults included
+  (`dim=256`, `temperature=0.05`). They are factors of the run, named
+  `<step>.<block>.<setting>` (`evaluate.ranker.temperature`): the ablation table, the
+  correlations and the evolution compare them like the step arguments. A block built in
+  one step and used in another counts once, in the step that built it;
+- **the version** of its code: a hash of its source (12 characters). Two runs with the
+  same hash ran the same code. The evolution says `code of block ranker` when a new best
+  changed it;
+- **its doc**: what the block does, in a sentence or two: `@block("ranker", doc="…")`, or
+  else the first paragraph of the class's docstring. It travels with the run's record
+  (like the block's name and settings), not with the code;
+- **the types** of what goes in and out: for each argument and each returned value, the
+  type seen (`str`, `list[int]×3`, `Tensor[float32, 8×512]`: kind, element type, size or
+  shape) and the hint written in the code, if any (`query: str`, `-> list[int]`).
+
+**Pick a version per block.** On the dashboard, a block whose code changed across runs
+has a chip per version (`v1 0.667`, `v2 1.11`): each gives the best main result of the
+runs that used that version together with the versions picked for the other blocks.
+Click one to pick it: the panel then shows the best run of that mix (its settings, its
+score, a link to it), or says the mix never ran. This is an ablation over versions: with
+two blocks of two versions each, the four mixes, which ones ran and what they gave. As
+text, `useml info project <p> -m <method>` lists the mixes that ran with their best
+result.
+
+Only the blocks you declare are drawn: not every layer (`LayerNorm`, `Linear`) of a
+network. The methods followed are `forward` for a PyTorch module, otherwise `__call__`
+and the public methods of the class (`encode`, `score`); `methods=("encode",)` chooses
+them. `outputs` names what a block returns (a tuple of names for a tuple, or
+`{"method": "name"}`); without it, the arrow carries the name of the argument that
+receives the value.
+
+The cost is small: the flow is traced on the first 400 block calls of a step, then the
+calls are only counted. useml holds the values it follows by weak reference (lists and
+dicts: the last 64 only), so it never keeps a tensor alive.
+
+The source of the blocks stays on the machine unless it is turned on there:
+`useml monitor code on` (see [monitor.md](monitor.md)). Without it, the dashboard still
+draws the flow, the settings and which version each run used. As text:
+`useml info project <p> -m <method>` (the flow, under each step) and
+`useml info code <project> <block>` (the source, `--against <hash>` for a diff).
+
 ## Start from what exists
 
 ```bash
@@ -111,8 +257,14 @@ dashboard keeps them. The **Projects** tab shows:
   folded (`0–11 Block ×12`). The step's box shows this tree; a block that differs across
   runs (another class, other sizes, more repeats, added or removed) is colored, and
   outlined where the chosen run differs from the best. Only runs started with useml 1.9 or
-  later have it; nothing is imported to get it, and no weight is read. The schema draws what the steps receive, not what happens inside the code: named
-  arguments and configs make it richer;
+  later have it; nothing is imported to get it, and no weight is read. **The blocks of
+  the method** (useml 2.0): the parts you declare with `@useml.block` (see "Blocks" below)
+  are drawn per step as a flow — inputs → blocks → outputs, each arrow labelled with the
+  value it carries — with each block's settings and the version of its code; a block that
+  calls other blocks opens on its inside. Its **code** button shows the source, its
+  versions across runs with the best score each reached (★: the best run's), and,
+  shift-clicking another version, the lines that changed. The schema draws what the steps
+  receive; the blocks draw what happens inside them;
 - for a method, **its evolution**: every run in order with its main result, the line of
   the best so far, and the list of each new best — by how much it beat the previous one,
   after how many other attempts, what it changed (factors `old → new`, the steps whose

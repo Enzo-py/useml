@@ -111,10 +111,37 @@ min_interval = 10
 | `data` | names of the datasets and processed data the steps read |
 | `machine` | GPUs (name, use, memory), RAM, free disk, load |
 | `projects` | the project and method of each experience and its factors; when a run ends, its record (factors, numbers, curves, configs), kept in the dashboard's private dataset — see [projects.md](projects.md) |
+| `code` | **off by default** — the source of the blocks declared with `@useml.block` (see below) |
 | `setup` | useml itself: version, settings (masked; `exp.notify` shown as `<set>`), the checks of `useml check` with their fixes, store size and budget, processed tables, datasets, downloads, caches left in the home, download policy — sent on Refresh only |
 
 **Never sent**, whatever the settings: the code snapshots, the installed packages,
 environment variables, tokens. There is no group for them.
+
+### The code of the blocks (off by default)
+
+The blocks you declare with `@useml.block` (the parts of a method, see "Blocks" in
+[projects.md](projects.md)) are recorded with a hash of their source. The hash says which
+blocks changed between runs; it reveals nothing of the code. The source itself, to read
+the blocks' logic on the dashboard, is sent only if this machine allows it:
+
+```bash
+useml monitor code on        # off, or status
+useml monitor resend         # the runs already sent get their sources too
+```
+
+Restart the agent after it (`useml monitor stop`, then `useml monitor start`). This is
+code, not personal data, but it is then stored by Hugging Face in your private dataset:
+choose per machine, per what the code is allowed to do. What is sent, and what it costs:
+
+- each block once per version: the dashboard writes `code/<hash>.json` in its private
+  dataset only if it does not have it, in the same commit as the run records (no extra
+  commit); a block is cut at 300 lines, a step's blocks at 200 KB, a push at 2 MB;
+- masked like every text (paths, hostname, user name, `redact`);
+- read back only when a block is opened: a restarted dashboard lists the sources (one
+  request), it does not download them.
+
+Turning it off stops sending; the sources already kept stay in the dataset (delete its
+`code/` folder on Hugging Face to remove them).
 
 **Masked in every text** (log, errors, configs, results): the home folder becomes `~`,
 project folders `<project>`, useml and data folders `<useml>` / `<data>`, the hostname

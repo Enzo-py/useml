@@ -18,16 +18,56 @@ attributes of a plain object), the run writes `steps/<step>/architecture.json`:
 Nothing is imported: without `torch` already loaded by the step, nothing is written. The
 weights are never read — only class names, shapes and counts. Class names are code names:
 they go to the dashboard with the run's record (`[monitor] share` group "projects").
+
+THE CODE: the blocks you declare with `useml.block` (see `_blocks`) carry the hash of their
+source; this tree does not (it would go down to every LayerNorm). `own_source` serves both.
 """
 from __future__ import annotations
 
+import inspect
 import json
+import os
 import sys
+import sysconfig
+import textwrap
 from pathlib import Path
 
 MAX_DEPTH = 6
 MAX_CHILDREN = 40
 MAX_BYTES = 256 * 1024
+MAX_SOURCE_LINES = 300          # one class: enough for its logic, not a whole file
+MAX_SOURCE_BYTES = 200 * 1024   # every block of one step
+
+
+def _library_folders() -> list[str]:
+    folders = {sysconfig.get_paths().get(k) for k in ("stdlib", "platstdlib", "purelib", "platlib")}
+    return [os.path.realpath(f) for f in folders if f]
+
+
+_LIBRARIES = _library_folders()
+
+
+def own_source(kind: type) -> tuple[str, int] | None:
+    """(source, first line) of a class written in the user's code; None for a class of an
+    installed library (site-packages, the standard library) or one without a source."""
+    try:
+        file = inspect.getsourcefile(kind)
+    except (TypeError, OSError):
+        return None
+    if not file:
+        return None
+    real = os.path.realpath(file)
+    parts = Path(real).parts
+    if "site-packages" in parts or "dist-packages" in parts or \
+            any(real.startswith(folder + os.sep) for folder in _LIBRARIES):
+        return None
+    try:
+        lines, first = inspect.getsourcelines(kind)
+    except (TypeError, OSError):
+        return None
+    if len(lines) > MAX_SOURCE_LINES:
+        lines = lines[:MAX_SOURCE_LINES] + [f"    # … {len(lines) - MAX_SOURCE_LINES} more lines\n"]
+    return textwrap.dedent("".join(lines)), first
 
 
 def _modules_in(value, name: str = "model", depth: int = 0):
@@ -141,3 +181,4 @@ def read(folder: Path) -> dict | None:
         return json.loads(path.read_text())
     except (OSError, ValueError):
         return None
+

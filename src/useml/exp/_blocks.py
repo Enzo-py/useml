@@ -1,0 +1,552 @@
+"""Blocks: the parts of a method, declared in its code, tracked by useml alone.
+
+A method is often a few parts that pass values to each other. For a document search:
+
+    (query, document)
+    query    ── query encoder ────▶ query_vector
+    document ── document encoder ─▶ document_vector
+    query_vector, document_vector ── ranker ──▶ score
+
+Each part is a BLOCK. Declare it with `useml.block` on its class (or function):
+
+    from useml import block
+
+    @block("query encoder")
+    class QueryEncoder:
+        def __init__(self, dim=256, lowercase=True): ...
+        def encode(self, query): ...
+
+    @block("ranker", outputs="score")
+    class Ranker:
+        def __init__(self, temperature=0.05): ...
+        def score(self, query_vector, document_vector): ...
+
+Nothing else changes in the code. When a step of an experience runs, useml records, for
+each block it builds or calls:
+
+- its SETTINGS: the arguments of `__init__`, defaults included (`dim=256`,
+  `temperature=0.05`). Plain values only; a block given to another block is named, not copied.
+  They become factors of the run, `<step>.<block>.<setting>`, compared like the others;
+- its VERSION: the hash of its source (12 hex characters). Two runs with the same hash ran
+  the same code; the source itself leaves the machine only with `useml monitor code on`;
+- the FLOW: which block's output went into which block's argument. useml sees it by
+  following the objects: the value `encode` returned is the one `score` received as
+  `query_vector`, so there is an arrow "query encoder → ranker", labelled `query_vector`.
+  An argument no block produced is an input (`query`); a value no block took is an output
+  (`score`). A block called by another block is drawn inside it.
+
+COST. A call of a block method goes through one small wrapper. The flow is traced on the
+first TRACED_CALLS calls of each step only (enough to see every path); after that the
+wrapper only counts calls. Traced values are held by weak reference where Python allows
+it, so a tensor is never kept alive by useml.
+
+Which methods are followed: `forward` for a PyTorch module; otherwise `__call__` and the
+public methods written in the class (`encode`, `score`, …), or the ones named in
+`methods=("encode",)`. A call from a block to its own methods is not an arrow.
+
+Written per step: `steps/<step>/blocks.json` (see `write`).
+"""
+from __future__ import annotations
+
+import collections
+import functools
+import hashlib
+import inspect
+import json
+import sys
+import threading
+import weakref
+from pathlib import Path
+
+FORMAT = "useml-blocks/1"
+TRACED_CALLS = 400            # per step: the flow is clear long before
+MAX_TRACKED = 4000            # values followed at once, per step
+RECENT = 64                   # dicts, lists, tuples followed at once (held, not weak)
+MAX_SETTINGS = 60             # settings kept per block
+MAX_BLOCKS = 200              # blocks kept per step
+MAX_DOC = 400                 # characters of a block's doc
+SCALARS = (bool, int, float, str, type(None))
+
+_local = threading.local()
+_classes: dict = {}           # class or function -> {"name", "class", "code", "source", ...}
+
+
+# ── declaring ─────────────────────────────────────────────────────────────────
+
+def block(name=None, *, doc=None, outputs=None, methods=None):
+    """Declare a class or a function as a block of the method.
+
+        @block                       # named after the class
+        @block("ranker")             # a name to read in the dashboard
+        @block("encoder", outputs="embedding", methods=("encode",))
+        @block("ranker", doc="Scores a pair: cosine of the two vectors, over a temperature.")
+
+    `doc`: what the block does, in a sentence or two, shown on its box; by default the first
+    paragraph of the class's (or function's) docstring.
+
+    `outputs`: the name of what the block returns (a tuple of names for a tuple); by default
+    the arrow carries the name of the argument that receives it. `methods`: the methods to
+    follow (default: `forward`, or `__call__` and the public methods of the class)."""
+    if callable(name) and not isinstance(name, str):          # bare @block
+        return _declare(name, None, doc, outputs, methods)
+    return lambda target: _declare(target, name, doc, outputs, methods)
+
+
+def _declare(target, name, doc, outputs, methods):
+    label = str(name or getattr(target, "__name__", "block"))
+    _classes[target] = {"name": label, "outputs": outputs, "declared_doc": doc}
+    if inspect.isclass(target):
+        _wrap_init(target)
+        for method in _methods_of(target, methods):
+            setattr(target, method, _follow(getattr(target, method), method, target))
+        return target
+    return functools.wraps(target)(_follow(target, target.__name__, None))
+
+
+def _methods_of(kind, methods) -> list[str]:
+    if methods:
+        return [m for m in methods if callable(getattr(kind, m, None))]
+    torch = sys.modules.get("torch")
+    if torch is not None and issubclass(kind, torch.nn.Module):
+        return ["forward"]
+    own = []
+    for key, value in vars(kind).items():
+        if isinstance(value, (staticmethod, classmethod, property)) or not callable(value):
+            continue
+        if key == "__call__" or not key.startswith("_"):
+            own.append(key)
+    return own
+
+
+def _wrap_init(kind) -> None:
+    original = kind.__init__
+
+    @functools.wraps(original)
+    def __init__(self, *args, **kwargs):
+        original(self, *args, **kwargs)
+        if type(self) is kind or type(self) not in _classes:      # the declared class decides
+            try:
+                _born(self, kind, original, args, kwargs)
+            except Exception:                                      # noqa: BLE001 - never fail user code
+                pass
+
+    kind.__init__ = __init__
+
+
+def _born(instance, kind, init, args, kwargs) -> None:
+    try:
+        bound = inspect.signature(init).bind(instance, *args, **kwargs)
+        bound.apply_defaults()
+        given = dict(list(bound.arguments.items())[1:])
+    except (TypeError, ValueError):
+        given = dict(kwargs)
+    settings = {}
+    for key, value in given.items():
+        param = inspect.signature(init).parameters.get(key)
+        if param is not None and param.kind is inspect.Parameter.VAR_KEYWORD and isinstance(value, dict):
+            for k, v in value.items():
+                settings[k] = _setting(v)
+        elif param is not None and param.kind is inspect.Parameter.VAR_POSITIONAL:
+            continue
+        else:
+            settings[key] = _setting(value)
+        if len(settings) >= MAX_SETTINGS:
+            break
+    info = {"settings": {k: v for k, v in settings.items() if v is not _SKIP}, "class": kind}
+    try:
+        object.__setattr__(instance, "_useml_block", info)
+    except (AttributeError, TypeError):
+        _orphans[id(instance)] = info
+    state = _state()
+    if state is not None:
+        state.node(instance)["built"] = True              # built in this step: its settings are this step's
+
+
+_orphans: dict = {}
+_SKIP = object()
+
+
+def _setting(value, depth: int = 0):
+    """A setting as plain JSON: a scalar, a short list or dict of them, or a block's name."""
+    if isinstance(value, SCALARS):
+        return value if not isinstance(value, str) or len(value) <= 200 else value[:200] + "…"
+    if isinstance(value, (list, tuple)) and len(value) <= 16 and depth < 2:
+        items = [_setting(v, depth + 1) for v in value]
+        return [i for i in items if i is not _SKIP]
+    if isinstance(value, dict) and len(value) <= 16 and depth < 2:
+        items = {str(k): _setting(v, depth + 1) for k, v in value.items()}
+        return {k: v for k, v in items.items() if v is not _SKIP}
+    info = _info_of(value)
+    if info is not None:
+        return {"$block": _classes.get(info["class"], {}).get("name", type(value).__name__)}
+    if callable(value) and hasattr(value, "__qualname__"):
+        return f"{getattr(value, '__module__', '')}.{value.__qualname__}".lstrip(".")
+    return _SKIP
+
+
+def _info_of(instance):
+    try:
+        info = instance.__dict__.get("_useml_block") if hasattr(instance, "__dict__") else None
+    except Exception:                                              # noqa: BLE001
+        info = None
+    return info if info is not None else _orphans.get(id(instance))
+
+
+def _class_info(target) -> dict:
+    """Name, dotted class and code hash of a declared class or function (computed once)."""
+    entry = _classes.setdefault(target, {"name": getattr(target, "__name__", "block"), "outputs": None})
+    if "class" not in entry:
+        from ._architecture import own_source
+
+        entry["class"] = f"{target.__module__}.{target.__qualname__}"
+        entry["doc"] = _doc(target, entry.get("declared_doc"))
+        entry["code"] = None
+        found = own_source(target)
+        if found is not None:
+            source, first = found
+            entry["code"] = hashlib.sha256(source.encode()).hexdigest()[:12]
+            entry["source"] = {"class": entry["class"], "module": target.__module__, "line": first,
+                               "lines": source.count("\n") + 1, "source": source}
+    return entry
+
+
+def _doc(target, declared) -> str:
+    """The block's own words: `doc=`, else the first paragraph of its docstring (its own, not
+    a parent's), on one line, MAX_DOC characters at most."""
+    text = declared if declared is not None else (vars(target).get("__doc__") if inspect.isclass(target)
+                                                  else getattr(target, "__doc__", None))
+    if not isinstance(text, str):
+        return ""
+    first = inspect.cleandoc(text).split("\n\n")[0]
+    first = " ".join(first.split())
+    return first if len(first) <= MAX_DOC else first[: MAX_DOC - 1] + "…"
+
+
+def describe(value, depth: int = 0) -> str:
+    """The type of a value, short and with what matters: `Tensor[float32, 8×512]`, `str`,
+    `list[int]×4`, `dict{loss, logits}`, `Document`."""
+    kind = type(value)
+    name = kind.__name__
+    shape, dtype = getattr(value, "shape", None), getattr(value, "dtype", None)
+    try:
+        if shape is not None and dtype is not None and hasattr(shape, "__len__"):
+            dims = "×".join(str(int(d)) for d in tuple(shape)[:6]) or "scalar"
+            return f"{name}[{str(dtype).replace('torch.', '')}, {dims}]"
+        if isinstance(value, (list, tuple, set, frozenset)) and depth < 2:
+            inner = describe(next(iter(value)), depth + 1) if len(value) else "…"
+            return f"{name}[{inner}]×{len(value)}"
+        if isinstance(value, dict) and depth < 2:
+            keys = [str(k) for k in list(value)[:4]]
+            return "dict{" + ", ".join(keys) + (", …" if len(value) > 4 else "") + "}"
+    except Exception:                                              # noqa: BLE001 - user objects
+        pass
+    return name
+
+
+def _hint(annotation) -> str | None:
+    """A type hint written in the code, as text (None when there is none)."""
+    if annotation is inspect.Parameter.empty or annotation is inspect.Signature.empty:
+        return None
+    text = annotation if isinstance(annotation, str) else inspect.formatannotation(annotation)
+    return text[:80]
+
+
+def _typed(value, hint) -> dict:
+    out = {"type": describe(value)[:80]}
+    if hint:
+        out["hint"] = hint
+    return out
+
+
+# ── following the calls ───────────────────────────────────────────────────────
+
+def _follow(function, method: str, kind):
+    try:
+        signature = inspect.signature(function)
+    except (TypeError, ValueError):
+        signature = None
+
+    @functools.wraps(function)
+    def wrapper(*args, **kwargs):
+        state = _state()
+        if state is None:
+            return function(*args, **kwargs)
+        try:
+            owner = args[0] if kind is not None and args else None
+            key = owner if owner is not None else function
+            if state.stack and state.stack[-1] is key:             # a block calling itself
+                return function(*args, **kwargs)
+            node = state.node(key)
+        except Exception:                                          # noqa: BLE001
+            return function(*args, **kwargs)
+        node["calls"] += 1
+        if not node["_placed"]:                                    # where it runs, at its first call
+            node["_placed"] = True
+            parent = state.nodes.get(id(state.stack[-1])) if state.stack else None
+            node["inside"] = parent["name"] if parent else None
+        tracing = state.traced < TRACED_CALLS
+        if not tracing and state.values:
+            state.stop_tracing()                                   # release what was followed
+        if tracing:
+            state.traced += 1
+            try:
+                state.inputs(node, signature, args, kwargs, skip_self=kind is not None)
+            except Exception:                                      # noqa: BLE001
+                pass
+        state.stack.append(key)
+        try:
+            result = function(*args, **kwargs)
+        finally:
+            state.stack.pop()
+        if tracing:
+            try:
+                state.produced(node, method, result, signature)
+            except Exception:                                      # noqa: BLE001
+                pass
+        return result
+
+    wrapper._useml_followed = True
+    return wrapper
+
+
+class _Recording:
+    """What the blocks did during one step."""
+
+    def __init__(self):
+        self.nodes: dict = {}         # id(key) -> node
+        self.keys: dict = {}          # id(key) -> key (kept alive for the step: blocks are small)
+        self.names: dict = {}         # name -> count
+        self.stack: list = []
+        self.traced = 0
+        self.values: dict = {}        # id(value) -> (node name, label, weakref or value)
+        self.edges: dict = {}         # (from, to, label, inside) -> count
+        self.types: dict = {}         # (from, to, label, inside) -> {"type", "hint"} of its value
+        self.taken: set = set()       # (node name, method) whose value a block took
+        self.recent = collections.OrderedDict()   # containers held for a short while
+
+    def node(self, key) -> dict:
+        found = self.nodes.get(id(key))
+        if found is not None and self.keys.get(id(key)) is key:
+            return found
+        info = _info_of(key)
+        target = info["class"] if info is not None else (key if key in _classes else type(key))
+        entry = _class_info(target)
+        name = entry["name"]
+        count = self.names.get(name, 0) + 1
+        self.names[name] = count
+        if count > 1:
+            name = f"{name} #{count}"
+        node = {"name": name, "class": entry["class"], "code": entry.get("code"),
+                "doc": entry.get("doc", ""), "inputs": {}, "outputs": {},
+                "settings": dict((info or {}).get("settings", {})), "calls": 0,
+                "built": False, "inside": None, "_target": target, "_placed": False,
+                "_function": info is None}
+        if len(self.nodes) < MAX_BLOCKS:
+            self.nodes[id(key)] = node
+            self.keys[id(key)] = key
+        return node
+
+    def _source(self, value):
+        held = self.values.get(id(value))
+        if held is None:
+            return None
+        ref = held[2]
+        alive = ref() if isinstance(ref, weakref.ref) else ref
+        return held if alive is value else None
+
+    def inputs(self, node, signature, args, kwargs, *, skip_self: bool) -> None:
+        if signature is not None:
+            try:
+                bound = signature.bind(*args, **kwargs)
+                pairs = list(bound.arguments.items())
+            except TypeError:
+                pairs = [(f"arg{i}", a) for i, a in enumerate(args)] + list(kwargs.items())
+        else:
+            pairs = [(f"arg{i}", a) for i, a in enumerate(args)] + list(kwargs.items())
+        if skip_self and pairs:
+            pairs = pairs[1:]
+        params = signature.parameters if signature is not None else {}
+        for label, value in pairs:
+            if isinstance(value, (bool, int, float, type(None))):
+                if node["_function"] and len(node["settings"]) < MAX_SETTINGS:
+                    node["settings"].setdefault(label, value)    # a function's settings: its plain arguments
+                continue                                  # a setting of the call, not data
+            hint = _hint(params[label].annotation) if label in params else None
+            typed = _typed(value, hint)
+            if len(node["inputs"]) < 16:
+                node["inputs"].setdefault(label, typed)
+            source = self._source(value)
+            if source is not None:
+                self.taken.add((source[0], source[3]))
+                if source[0] != node["name"]:
+                    arrow = source[1] or label
+                    edge = (source[0], node["name"], arrow, node["inside"])
+                    self.edges[edge] = self.edges.get(edge, 0) + 1
+                    self.types.setdefault(edge, typed)
+            else:
+                key = (f"input:{label}", node["name"], label, node["inside"])
+                self.edges[key] = self.edges.get(key, 0) + 1
+                self.types.setdefault(key, typed)
+
+    def produced(self, node, method: str, result, signature=None) -> None:
+        """Follow what a call returned. `outputs` names it: a string (or a tuple of names for
+        a tuple), or {method: name} when the block's methods return different things."""
+        declared = _classes.get(node["_target"], {}).get("outputs")
+        if isinstance(declared, dict):
+            declared = declared.get(method)
+        made = node.setdefault("_made", {})
+        hint = _hint(signature.return_annotation) if signature is not None else None
+        if isinstance(declared, (list, tuple)) and isinstance(result, tuple) and len(declared) == len(result):
+            for index, (label, item) in enumerate(zip(declared, result)):
+                made[f"{method}[{index}]"] = label
+                node["outputs"].setdefault(label, _typed(item, None))
+                self._hold(item, node, label, f"{method}[{index}]")
+            return
+        label = declared if isinstance(declared, str) else None
+        made[method] = label or ("out" if method in ("forward", "__call__") else method)
+        if len(node["outputs"]) < 16:
+            node["outputs"].setdefault(made[method], _typed(result, hint))
+        self._hold(result, node, label, method)
+        if isinstance(result, tuple) and len(result) <= 8:        # its items are followed too
+            for index, item in enumerate(result):
+                self._hold(item, node, label and f"{label}[{index}]", method)
+
+    def _hold(self, value, node, label, method: str) -> None:
+        if isinstance(value, (bool, int, float, type(None))):
+            return                          # a number is not followed: it is an output
+        if len(self.values) >= MAX_TRACKED:
+            return
+        try:
+            ref = weakref.ref(value)
+        except TypeError:
+            # A dict, a list, a tuple: held for a short while only (the RECENT last ones),
+            # so that what they hold (tensors) is not kept alive.
+            ref = value
+            self.recent[id(value)] = value
+            while len(self.recent) > RECENT:
+                old_id, _old = self.recent.popitem(last=False)
+                if old_id != id(value):
+                    self.values.pop(old_id, None)
+        self.values[id(value)] = (node["name"], label, ref, method)
+
+    def stop_tracing(self) -> None:
+        self.values.clear()
+        self.recent.clear()
+
+    def result(self) -> dict:
+        nodes = list(self.nodes.values())
+        # A block built but never called sits inside the block it was given to.
+        for node in nodes:
+            if node["_placed"]:
+                continue
+            for other in nodes:
+                if other is not node and any(isinstance(v, dict) and v.get("$block") == node["name"]
+                                             for v in other["settings"].values()):
+                    node["inside"] = other["name"]
+                    break
+        flow = [{"from": a, "to": b, "label": label, "inside": inside, "count": n,
+                 **self.types.get((a, b, label, inside), {})}
+                for (a, b, label, inside), n in self.edges.items()]
+        for node in nodes:
+            # what a block made that no block took: an output (of the step, or of its parent)
+            for method, label in sorted(node.get("_made", {}).items()):
+                if (node["name"], method) in self.taken or (node["name"], method.split("[")[0]) in self.taken:
+                    continue
+                flow.append({"from": node["name"], "to": f"output:{label}", "label": label,
+                             "inside": node["inside"], "count": 1, **node["outputs"].get(label, {})})
+        code = {}
+        for node in nodes:
+            entry = _classes.get(node["_target"], {})
+            if node["code"] and entry.get("source"):
+                code[node["code"]] = entry["source"]
+        blocks = {n["name"]: {k: v for k, v in n.items() if not k.startswith("_")} for n in nodes}
+        return {"format": FORMAT, "blocks": blocks, "flow": flow, "code": code}
+
+
+def _state() -> _Recording | None:
+    return getattr(_local, "recording", None)
+
+
+class recording:
+    """`with recording(step_dir):` — record the blocks of one step, write `blocks.json`."""
+
+    def __init__(self, folder: Path | None):
+        self.folder = folder
+        self.state: _Recording | None = None
+
+    def __enter__(self):
+        self.state = _Recording()
+        _local.recording = self.state
+        return self.state
+
+    def __exit__(self, *exc):
+        _local.recording = None
+        if self.folder is not None and self.state is not None:
+            try:
+                write(self.state.result(), Path(self.folder))
+            except Exception:                                      # noqa: BLE001 - never fail a step
+                pass
+        return False
+
+
+def note_output(value) -> None:
+    """The blocks a step returns (built there, maybe never called) are blocks of the step."""
+    state = _state()
+    if state is None:
+        return
+    seen = 0
+    stack = [value]
+    while stack and seen < 200:
+        item = stack.pop()
+        seen += 1
+        if _info_of(item) is not None:
+            state.node(item)
+            item_vars = getattr(item, "__dict__", {})
+            stack.extend(v for k, v in list(item_vars.items())[:40] if not k.startswith("_"))
+        elif isinstance(item, dict):
+            stack.extend(list(item.values())[:40])
+        elif isinstance(item, (list, tuple)):
+            stack.extend(list(item)[:40])
+        elif hasattr(item, "__dict__") and not isinstance(item, type) and seen < 20:
+            stack.extend(v for k, v in list(vars(item).items())[:40] if not k.startswith("_"))
+
+
+# ── written per step, read back ───────────────────────────────────────────────
+
+def write(found: dict, folder: Path) -> Path | None:
+    """`blocks.json`: {"format", "blocks": {name: {class, code, settings, calls, inside}},
+    "flow": [{from, to, label, inside, count}], "code": {hash: {class, module, line, lines,
+    source}}}. Nothing is written for a step without blocks."""
+    from ._architecture import MAX_SOURCE_BYTES
+
+    if not found["blocks"]:
+        return None
+    kept, size = {}, 0
+    for digest, source in found["code"].items():
+        size += len(source["source"])
+        if size > MAX_SOURCE_BYTES:
+            break
+        kept[digest] = source
+    path = Path(folder) / "blocks.json"
+    path.write_text(json.dumps({**found, "code": kept}, default=str))
+    return path
+
+
+def read(folder: Path) -> dict | None:
+    """The `blocks.json` of a step folder, or None."""
+    from ._architecture import MAX_SOURCE_BYTES
+
+    path = Path(folder) / "blocks.json"
+    if not path.exists() or path.stat().st_size > MAX_SOURCE_BYTES * 3:
+        return None
+    try:
+        value = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+    return value if isinstance(value, dict) and value.get("format") == FORMAT else None
+
+
+def sources(folder: Path) -> dict:
+    """{hash: source} of a step's blocks (empty if none)."""
+    found = read(folder)
+    return dict((found or {}).get("code") or {})

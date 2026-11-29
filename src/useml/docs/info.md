@@ -18,6 +18,8 @@ useml info exp gpu-a:wide/w4-mix        # an experience as its machine reports i
 useml info machine gpu-a                # resources, and useml's health checks there
 useml info project robust-vision --benchmarks   # where scores were measured
 useml info bench robust-vision cifar10-c        # a benchmark: each model at its best
+useml info protocol robust-vision standard      # a protocol: every model evaluated alike
+useml info code robust-vision ranker            # a declared block: versions, source
 ```
 
 What each one says:
@@ -38,6 +40,17 @@ What each one says:
 - **project --benchmarks**: every benchmark, its models and methods, the best model;
   **bench <project> <benchmark>**: its sheet, one row per model at its best run, `*` best and
   `_` second of each metric.
+- **protocol <project> <name>**: the table of a declared protocol (see
+  [projects.md](projects.md)): one row per model at its best run, its average and
+  coverage, each benchmark and metric; the runs kept apart and why.
+- **code <project> <block>**: a block declared with `@useml.block` (its name, its class
+  or a hash): its versions across runs with the best score of each, the source of the
+  best run's version; `--against <hash>` gives what changed from another version. The
+  schema of `project -m` shows, under each step, the flow of its blocks with the types of
+  their values (`query: str → query encoder [QueryEncoder v1] → query_vector: list[int]×3`),
+  their doc, their settings with `*` for what varies, and the best result of each mix of
+  block versions that ran. Sources exist only where the machine sends them (`useml monitor code on`,
+  see [monitor.md](monitor.md)).
 - **run**: factors, results, curves as `first → last (best @x)`, steps, data, configs,
   error. `--code` adds the declaration (to write an alternative), `--configs` the YAML.
 - **exp**: status, progress, steps, error, curves and the end of the log, live.
@@ -68,8 +81,8 @@ Without it, useml guesses — a quality measure (accuracy, f1, auc, loss…), ne
 ## For an AI assistant: MCP
 
 MCP (Model Context Protocol) is how an assistant calls tools on your computer. useml is
-an MCP server with six read-only tools — `useml_overview`, `useml_project`,
-`useml_benchmarks`, `useml_run`, `useml_experience`, `useml_machine` — returning the texts above.
+an MCP server with eight read-only tools — `useml_overview`, `useml_project`,
+`useml_benchmarks`, `useml_protocol`, `useml_code`, `useml_run`, `useml_experience`, `useml_machine` — returning the texts above.
 
 ```bash
 claude mcp add useml -- useml mcp       # Claude Code, once

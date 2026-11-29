@@ -30,7 +30,7 @@ import urllib.request
 from pathlib import Path
 
 from ._share import settings as load_settings
-from ._snapshot import experience_roots, pending_records, snapshot
+from ._snapshot import experience_roots, pending, snapshot
 
 MIN_INTERVAL = 10.0
 
@@ -107,15 +107,17 @@ class Agent:
     def push(self, *, full: bool) -> None:
         payload = {"machine": self.alias, "full": full,
                    "snapshot": snapshot(full=full, config=self.config)}
-        records = []
+        records, code = [], {}
         self._reload_sent()
         if time.time() >= self.history_retry:
             try:
-                records = pending_records(self.config, self.sent)
+                records, code = pending(self.config, self.sent)
             except Exception as error:                       # noqa: BLE001 - never block a push
                 _log(f"cannot describe a finished run: {error}")
         if records:
             payload["records"] = records
+        if code:
+            payload["code"] = code
         answer = self._request("POST", "/agent/push", json.dumps(payload, default=str).encode(),
                                timeout=120 if records else 60)
         self.last_push = time.time()

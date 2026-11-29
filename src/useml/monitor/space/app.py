@@ -61,6 +61,9 @@ REFRESH_SECONDS = 12.0          # a full refresh waits this long at most
 LIGHT_REFRESH_SECONDS = 5.0     # an automatic one, this long
 LISTENING_SECONDS = 60.0        # an agent that polled within this is waited for
 HEAVY = ("results", "figures", "configs")
+CODE_HASH = re.compile(r"[0-9a-f]{12}")
+MAX_BLOCK_SOURCE = 256 * 1024
+MAX_CODE_CACHE = 400        # block sources kept in memory
 HISTORY_REPO = os.environ.get("USEML_HISTORY_REPO", "")
 HISTORY_TOKEN = os.environ.get("USEML_HISTORY_TOKEN", "")
 HISTORY_DIR = os.environ.get("USEML_HISTORY_DIR", "")
@@ -80,6 +83,8 @@ _history = {"where": ("dataset" if HISTORY_REPO and HISTORY_TOKEN else
                       "folder" if HISTORY_DIR else None),
             "repo": HISTORY_REPO or None, "loaded": False, "error": None}
 _history_lock = threading.Lock()
+_code_known: set = set()    # hashes of the block sources in the history (listed, not read)
+_code_cache: dict = {}      # hash -> block source, the ones read or received lately
 
 
 def _event(table: dict, alias: str) -> asyncio.Event:
@@ -159,6 +164,7 @@ def _load_history() -> None:
         try:
             if _history["where"] == "folder":
                 _read_folder(Path(HISTORY_DIR))
+                _code_known.update(p.stem for p in Path(HISTORY_DIR).glob("code/*.json"))
             else:
                 from huggingface_hub import snapshot_download
 
@@ -166,6 +172,11 @@ def _load_history() -> None:
                                           allow_patterns=["projects/**"],
                                           local_dir="/tmp/useml-history")
                 _read_folder(Path(local))
+                from huggingface_hub import HfApi
+
+                # The sources are only listed (one call): each is read when a block is opened.
+                _code_known.update(Path(f).stem for f in HfApi(token=HISTORY_TOKEN).list_repo_files(
+                    HISTORY_REPO, repo_type="dataset") if f.startswith("code/") and f.endswith(".json"))
             _history["loaded"], _history["error"] = True, None
         except Exception as error:                               # noqa: BLE001
             _history["error"] = f"cannot read the history: {error}"
@@ -200,12 +211,31 @@ def _valid_record(record) -> bool:
         isinstance(record.get("project"), str) and bool(record["project"])
 
 
-async def _keep(records: list, declarations: list) -> list:
-    """Store new records (and changed declarations); return the ids now kept."""
+def _remember_code(digest: str, block: dict) -> None:
+    _code_cache[digest] = block
+    while len(_code_cache) > MAX_CODE_CACHE:
+        _code_cache.pop(next(iter(_code_cache)))
+
+
+def _valid_block(digest, block) -> bool:
+    return isinstance(digest, str) and bool(CODE_HASH.fullmatch(digest)) and isinstance(block, dict) \
+        and isinstance(block.get("source"), str) and len(block["source"]) <= MAX_BLOCK_SOURCE
+
+
+async def _keep(records: list, declarations: list, code: dict | None = None) -> list:
+    """Store new records (and changed declarations, and block sources it does not have:
+    each version of a block is written once); return the ids now kept."""
     if _history["where"] and not _history["loaded"]:
         await asyncio.to_thread(_load_history)
     valid = [r for r in records if _valid_record(r)]
     files = {}
+    for digest, block in (code or {}).items():
+        if not _valid_block(digest, block):
+            continue
+        block = {k: block[k] for k in ("class", "module", "line", "lines", "source") if k in block}
+        if digest not in _code_known:
+            files[f"code/{digest}.json"] = block
+        _remember_code(digest, block)
     for declaration in declarations:
         if isinstance(declaration, dict) and isinstance(declaration.get("name"), str):
             if _projects.get(declaration["name"]) != declaration:
@@ -223,6 +253,7 @@ async def _keep(records: list, declarations: list) -> list:
         return []                       # in memory only: the agent will offer them again
     try:
         await asyncio.to_thread(_write_history, files)
+        _code_known.update(p[len("code/"):-len(".json")] for p in files if p.startswith("code/"))
         _history["error"] = None
     except Exception as error:                                   # noqa: BLE001
         _history["error"] = f"cannot write the history: {error}"
@@ -363,8 +394,52 @@ async def project(request: Request, name: str):
     if not runs and not live and name not in _projects:
         raise HTTPException(status_code=404, detail="unknown project")
     return JSONResponse({"project": _projects.get(name) or {"name": name, "methods": {}},
-                         "runs": runs, "live": live, "history": _history_status()},
+                         "runs": runs, "live": live, "history": _history_status(),
+                         "code": sorted(_code_hashes(runs) & (_code_known | set(_code_cache)))},
                         headers={"Cache-Control": "no-store"})
+
+
+def _code_hashes(runs: list) -> set:
+    """The code hashes of the blocks these runs declared."""
+    found: set = set()
+    for run in runs:
+        for step in run.get("steps") or []:
+            for block in ((step.get("blocks") or {}).get("blocks") or {}).values():
+                if isinstance(block, dict) and isinstance(block.get("code"), str):
+                    found.add(block["code"])
+    return found
+
+
+def _read_code(digest: str) -> dict | None:
+    if _history["where"] == "folder":
+        path = Path(HISTORY_DIR) / "code" / f"{digest}.json"
+        return json.loads(path.read_text()) if path.exists() else None
+    if _history["where"] == "dataset" and digest in _code_known:
+        from huggingface_hub import hf_hub_download
+
+        path = hf_hub_download(HISTORY_REPO, f"code/{digest}.json", repo_type="dataset",
+                               token=HISTORY_TOKEN, local_dir="/tmp/useml-history")
+        return json.loads(Path(path).read_text())
+    return None
+
+
+@app.get("/api/code")
+async def block_code(request: Request, hash: str):
+    """The source of one block version, read from the history only when asked."""
+    _require(_browser_allowed(request))
+    if not CODE_HASH.fullmatch(hash or ""):
+        raise HTTPException(status_code=400, detail="bad hash")
+    block = _code_cache.get(hash)
+    if block is None:
+        await _history_ready()
+        try:
+            block = await asyncio.to_thread(_read_code, hash)
+        except Exception:                                        # noqa: BLE001
+            block = None
+        if block is None:
+            raise HTTPException(status_code=404, detail="not shared: useml monitor code on, on its machine")
+        _remember_code(hash, block)
+    return JSONResponse(block, headers={"Cache-Control": "private, max-age=86400"})
 
 
 @app.post("/api/forget")
@@ -463,9 +538,10 @@ async def agent_push(request: Request):
     stored = []
     records = body.get("records") or []
     declarations = snapshot.get("projects") or []
-    if records or declarations:
+    code = body.get("code") if isinstance(body.get("code"), dict) else {}
+    if records or declarations or code:
         stored = await _keep(records if isinstance(records, list) else [],
-                             declarations if isinstance(declarations, list) else [])
+                             declarations if isinstance(declarations, list) else [], code)
     return {"ok": True, "history": bool(_history["where"]), "stored": stored}
 
 

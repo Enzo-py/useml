@@ -47,6 +47,146 @@ import time
 from pathlib import Path
 
 FORMAT = "useml-run/1"
+
+#: The phases of a project, in order: (key, title, words of a step's name or function that
+#: put it there). The word found first in the function's name decides (else in the step's
+#: name); a project can override with `[project.phases]`.
+PHASES = [
+    ("datasets", "Datasets & benchmarks", r"download|fetch|ingest|dataset|load_data|scrape"),
+    ("processing", "Data processing", r"prep|process|extract|tokeni[sz]|encod|embed|feature|clean|split|augment|index|cache|convert"),
+    ("modeling", "Modeling", r"model|build|arch|network|net\b|init|construct|define"),
+    ("training", "Training", r"train|fit|finetune|fine_tune|optimi[sz]|learn|pretrain"),
+    ("evaluation", "Evaluation on benchmarks", r"eval|test|score|bench|report|metric|validat|predict|infer|leaderboard"),
+    ("custom", "Custom evaluation", r"plot|visual|figure|viz|tsne|t_sne|umap|pca|analy|inspect|explain|attention|probe|cluster|embedding_map|qualitative"),
+]
+PHASE_KEYS = [key for key, _, _ in PHASES]
+_CHECK_ORDER = ["custom", "evaluation", "training", "modeling", "processing", "datasets"]
+
+
+# ── protocols: one way to evaluate (or to process data), the same for every model ──
+
+class Protocol:
+    """A declared protocol, used as a step: `e.step(projects.protocol("standard"), model)`.
+
+    Its function and fixed arguments come from `[project.protocols.<name>]`; arguments given
+    at the call are added. One that changes a fixed argument is recorded (`changed`): the
+    run no longer follows the protocol, and its scores are kept apart from the table."""
+
+    def __init__(self, name: str, entry: dict) -> None:
+        self.name = name
+        self.kind = entry.get("kind", "evaluation")
+        self.function = entry["function"]
+        self.args = dict(entry.get("args") or {})
+        self.metrics = list(entry.get("metrics") or [])
+        self.benchmarks = list(entry.get("benchmarks") or [])
+
+    @property
+    def hash(self) -> str:
+        text = json.dumps({"function": self.function, "args": self.args}, sort_keys=True, default=str)
+        return hashlib.sha256(text.encode()).hexdigest()[:8]
+
+    def target(self):
+        from .exp._refs import resolve_function
+
+        try:
+            return resolve_function(self.function)
+        except (ImportError, AttributeError) as error:
+            raise ProjectError(f"protocol {self.name!r}: cannot import {self.function!r} ({error})") from None
+
+    def __repr__(self) -> str:
+        return f"Protocol({self.name!r}, {self.kind}, {self.function}, {self.args})"
+
+
+def protocol(name: str, start=None) -> Protocol:
+    """The protocol `name` of this repository's project, to use as a step."""
+    project = declared(start)
+    entry = (project or {}).get("protocols", {}).get(name)
+    if entry is None:
+        known = sorted((project or {}).get("protocols", {}))
+        raise ProjectError(f"no protocol {name!r}; declared: {known or 'none'} "
+                           f"(useml project protocol add {name} --function module:function)")
+    if not entry.get("function"):
+        raise ProjectError(f"protocol {name!r} has no function")
+    return Protocol(name, entry)
+
+
+def _literal(text: str):
+    """`300` → 300, `["a", "b"]` → list, `true` → True; anything else stays text."""
+    from ._settings import _toml_loads
+
+    try:
+        return _toml_loads(f"v = {text}")["v"]
+    except Exception:                                        # noqa: BLE001
+        return text
+
+
+def set_protocol(name: str, *, kind: str | None = None, function: str | None = None,
+                 args: dict | None = None, metrics: list | None = None,
+                 benchmarks: list | None = None, description: str | None = None,
+                 create: bool = False, start=None) -> Path:
+    """Write `[project.protocols.<name>]` (and its `.args`), keeping the rest of the file."""
+    from ._settings import edit_file
+
+    _check_name(name, "protocol")
+    project = declared(start) or {"protocols": {}}
+    exists = name in project.get("protocols", {})
+    if create and exists:
+        raise ProjectError(f"protocol {name!r} exists: useml project protocol set {name} …")
+    if not create and not exists:
+        raise ProjectError(f"no protocol {name!r}: useml project protocol add {name} --function …")
+    if create and not function:
+        raise ProjectError("a protocol needs its function: --function module:function")
+    if kind is not None and kind not in ("evaluation", "processing"):
+        raise ProjectError("kind: evaluation or processing")
+    if function is not None and ":" not in function:
+        raise ProjectError(f"function {function!r}: write it as module:function")
+    path, prefix = project_file(start)
+    table = f"{prefix}project.protocols.{name}"
+    for key, value in (("kind", kind or ("evaluation" if create else None)), ("function", function),
+                       ("description", description), ("metrics", metrics), ("benchmarks", benchmarks)):
+        if value is not None:
+            edit_file(path, table, key, value if value != [] else None, remove=value == [])
+    for key, value in (args or {}).items():
+        edit_file(path, f"{table}.args", key, value, remove=value is None)
+    return path
+
+
+def remove_protocol(name: str, start=None) -> Path:
+    from ._settings import remove_table
+
+    path, prefix = project_file(start)
+    remove_table(path, f"{prefix}project.protocols.{name}.args")
+    if not remove_table(path, f"{prefix}project.protocols.{name}"):
+        raise ProjectError(f"no protocol {name!r}")
+    return path
+
+
+DATA_OUTPUTS = {"npz", "numpy", "array", "arrays", "table", "parquet", "data", "dataset", "processed"}
+
+
+def phase_of(step: str, function: str = "", project: dict | None = None,
+             output: str | None = None, protocol: str | None = None) -> str:
+    """The phase of a step: `[project.phases]` globs on its name or function first; else the
+    words of its function name; else, when it outputs data (`npz`, tables…), processing —
+    a step named `train` that writes arrays prepares a split, it does not train; else the
+    words of its step name; "other" when nothing matches. A protocol's step is in its
+    protocol's phase (evaluation or processing)."""
+    if protocol in ("evaluation", "processing"):
+        return protocol
+    for key, globs in ((project or {}).get("phases") or {}).items():
+        if any(fnmatch.fnmatch(step, g) or fnmatch.fnmatch(function or "", g) for g in globs):
+            return key
+    words = [(key, re.compile(pattern, re.I)) for key, _, pattern in PHASES]
+    for index, text in enumerate(((function or "").split(":")[-1], step)):
+        if index == 1 and (output or "").lower() in DATA_OUTPUTS:
+            return "processing"
+        # The word that comes first in the name decides: `train_with_metrics` is training,
+        # `umap_embeddings` a custom evaluation; on the same spot, the most specific phase.
+        found = [(match.start(), _CHECK_ORDER.index(key), key) for key, word in words
+                 if (match := word.search(text or ""))]
+        if found:
+            return min(found)[2]
+    return "other"
 #: Not a choice but plumbing: where a thing is and how to check it (`…fingerprint`, `…_path`).
 PLUMBING_KEY = re.compile(r"(fingerprint|checksum|digest|hash|_?path|_?dir|_?file|_?root|"
                           r"_?url|_?folder|cache)$", re.I)
@@ -89,8 +229,19 @@ def declared(start=None) -> dict | None:
                                 "status": str(entry.get("status", "")),
                                 "experiences": [str(g) for g in entry.get("experiences", [])],
                                 "result": str(entry["result"]) if entry.get("result") else None}
+    phases = {str(k): [str(g) for g in (v if isinstance(v, list) else [v])]
+              for k, v in (table.get("phases") or {}).items() if str(k) in PHASE_KEYS}
+    protocols = {}
+    for key, entry in (table.get("protocols") or {}).items():
+        entry = entry or {}
+        protocols[str(key)] = {
+            "kind": str(entry.get("kind", "evaluation")), "function": str(entry.get("function", "")),
+            "args": dict(entry.get("args") or {}), "description": str(entry.get("description", "")),
+            "metrics": [str(m) for m in entry.get("metrics", [])],
+            "benchmarks": [str(b) for b in entry.get("benchmarks", [])]}
     return {"name": name, "description": str(table.get("description", "")),
-            "focus": str(table["focus"]) if table.get("focus") else None,
+            "focus": str(table["focus"]) if table.get("focus") else None, "phases": phases,
+            "protocols": protocols,
             "datasets": [str(d) for d in table.get("datasets", [])],
             "methods": methods, "folder": str(folder)}
 
@@ -364,6 +515,35 @@ def _architecture(experience, step: dict) -> dict | None:
     return read(experience.path(step["name"]))
 
 
+def _blocks(experience, step: dict) -> dict | None:
+    """The declared blocks of this step and their flow, without their code (see
+    exp._blocks): {"blocks": {name: {class, code, settings, calls, inside}}, "flow": [...]}."""
+    from .exp._blocks import read
+
+    found = read(experience.path(step["name"]))         # a failed step too: it ran
+    if not found:
+        return None
+    return {"blocks": found.get("blocks") or {}, "flow": found.get("flow") or []}
+
+
+def block_factors(steps: list) -> dict:
+    """{<step>.<block>.<setting>: value}: the settings of the declared blocks, as factors."""
+    out: dict = {}
+    # A block's settings belong to the step that built it (a model built in `model` and
+    # used in `evaluate` is counted once); a block built elsewhere, to its first step.
+    home: dict = {}
+    for step in steps:
+        for name, block in ((step.get("blocks") or {}).get("blocks") or {}).items():
+            if name not in home or (block.get("built") and not home[name][1].get("built")):
+                home[name] = (step["name"], block)
+    for name, (step_name, block) in home.items():
+        for key, value in (block.get("settings") or {}).items():
+            if isinstance(value, dict) and set(value) == {"$block"}:
+                continue                                       # another block: drawn, not a factor
+            _flatten(f"{step_name}.{name}.{key}", value, out)
+    return {key: value for key, value in out.items() if not is_plumbing(key, value)}
+
+
 def step_wiring(spec: dict) -> dict:
     """{step: {"reads": the steps whose output it takes, "inputs": the data it loads}} —
     what a method's schema draws as arrows."""
@@ -414,7 +594,10 @@ def record(experience, project: dict | None = None, *, machine: str | None = Non
 
     code = {step["name"]: step.get("code") for step in spec.get("steps", [])}
     wiring = step_wiring(spec)
+    protocols_used = {step["name"]: step["protocol"] for step in spec.get("steps", []) if step.get("protocol")}
     name = (project or {}).get("name")
+    kept_steps = [{"name": s["name"], **({"blocks": found} if (found := _blocks(experience, s)) else {})}
+                  for s in steps]
     return {
         "format": FORMAT, "id": run_id(name or "", experience), "project": name,
         "method": method_of(experience.name, spec, project), "experience": experience.name,
@@ -427,11 +610,16 @@ def record(experience, project: dict | None = None, *, machine: str | None = Non
                    "seconds": s["seconds"], "code": code.get(s["name"]),
                    "reads": wiring.get(s["name"], {}).get("reads", []),
                    "inputs": wiring.get(s["name"], {}).get("inputs", []),
-                   **({"architecture": arch} if (arch := _architecture(experience, s)) else {})}
+                   "output": s.get("output"),
+                   **({"protocol": proto} if (proto := protocols_used.get(s["name"])) else {}),
+                   "phase": phase_of(s["name"], s["function"], project, s.get("output"),
+                                     (protocols_used.get(s["name"]) or {}).get("kind")),
+                   **({"architecture": arch} if (arch := _architecture(experience, s)) else {}),
+                   **({"blocks": found} if (found := _blocks(experience, s)) else {})}
                   for s in steps],
         "declaration": declaration_code(spec, experience.name,
                                         method_of(experience.name, spec, project)),
-        "factors": factors(spec), "results": {**results(experience), **summary},
+        "factors": {**block_factors(kept_steps), **factors(spec)}, "results": {**results(experience), **summary},
         "curves": drawn, "configs": _configs(spec), "datasets": _data(spec), "error": error,
     }
 
@@ -565,6 +753,17 @@ def remove_method(name: str, start=None) -> Path:
     if project.get("focus") == name:
         set_field("focus", None, start)
     return path
+
+
+def set_phase(phase: str, globs: list, start=None) -> Path:
+    """`[project.phases] <phase> = [globs]`: steps (by name or `module:function`) put in a
+    phase, whatever their names say. An empty list removes the line."""
+    from ._settings import edit_file
+
+    if phase not in PHASE_KEYS:
+        raise ProjectError(f"unknown phase {phase!r}; phases: {', '.join(PHASE_KEYS)}")
+    path, prefix = project_file(start)
+    return edit_file(path, f"{prefix}project.phases", phase, list(globs) or None, remove=not globs)
 
 
 def set_datasets(add=(), remove=(), start=None) -> Path:
@@ -733,7 +932,7 @@ def to_markdown(project: dict, records: list[dict]) -> str:
     return "\n".join(lines) + "\n"
 
 
-__all__ = ["is_plumbing", "main_result", "project_file", "set_field", "add_method", "set_method", "remove_method",
+__all__ = ["Protocol", "protocol", "set_protocol", "remove_protocol", "PHASES", "PHASE_KEYS", "phase_of", "set_phase", "is_plumbing", "main_result", "project_file", "set_field", "add_method", "set_method", "remove_method",
            "set_datasets", "propose", "proposal_text", "init", "ProjectError",
            "declared", "method_of", "factors", "results", "curves", "record", "runs",
            "run_id", "summary", "to_markdown", "ENDED", "LOWER_IS_BETTER"]

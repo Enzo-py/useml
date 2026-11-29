@@ -18,11 +18,12 @@ outputs of other experiences. What it returns is saved by type and loaded back b
 """
 from ._experience import (Builder, Experience, experience, get, ls, open_experience as open,
                           root, running)
+from ._blocks import block
 from ._bundle import BundleError, bundle, verify
 from ._outputs import register_saver
 from ._refs import RefError, StepRef
 from ._runtime import Checkpointer, Context
 
-__all__ = ["experience", "get", "open", "ls", "running", "root", "Experience", "Builder",
+__all__ = ["block", "experience", "get", "open", "ls", "running", "root", "Experience", "Builder",
            "StepRef", "RefError", "Context", "Checkpointer", "register_saver",
            "bundle", "verify", "BundleError"]

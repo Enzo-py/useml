@@ -365,6 +365,51 @@
   .abox.depth-3, .abox.depth-4 { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
   .abox.leaf { background: var(--surface); }
   .abox.varies { border: 2px solid var(--accent); }
+  .abox-code { margin-left: auto; font: 600 10px var(--mono); padding: 1px 6px; border-radius: 6px; border: 1px solid var(--line);
+               background: var(--surface); color: var(--accent); cursor: pointer; }
+  .abox-code.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  .abox-code.code-changed { border-color: var(--warn); color: var(--warn); }
+  .flow-wrap { position: relative; overflow-x: auto; padding: 8px 4px 4px; }
+  .flow-lanes { position: relative; display: flex; gap: 120px; align-items: center; min-width: min-content; }
+  .flow-col { display: grid; gap: 18px; justify-items: start; }
+  .flow-io { font: 600 12px var(--mono); padding: 4px 10px; border-radius: 999px; background: var(--surface-2); color: var(--muted); border: 1px dashed var(--line); }
+  .flow-io.output { border-style: solid; color: var(--text); }
+  .flow-block { min-width: 170px; max-width: 280px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: color-mix(in srgb, var(--accent) 5%, var(--surface)); display: grid; gap: 4px; }
+  .flow-block.varies { border: 2px solid var(--accent); }
+  .flow-block.changed { outline: 2px solid var(--warn); outline-offset: 1px; }
+  .flow-head { display: flex; align-items: baseline; gap: 8px; }
+  .flow-sets { display: grid; gap: 2px; margin-top: 2px; }
+  .flow-set { display: flex; justify-content: space-between; gap: 10px; font-size: 11.5px; padding: 1px 4px; border-radius: 4px; }
+  .flow-set.varies { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+  .flow-set.changed { outline: 1px solid var(--warn); }
+  .flow-label { font: 500 10.5px var(--mono); fill: var(--muted); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; }
+  .flow-doc { font-size: 11.5px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; max-width: 260px; }
+  .flow-types { display: grid; gap: 1px; margin-top: 2px; }
+  .flow-type { display: grid; grid-template-columns: 12px auto 1fr; gap: 6px; align-items: baseline; font-size: 11px; }
+  .flow-type .dir { color: var(--faint); }
+  .flow-type .k { color: var(--muted); }
+  .flow-type code { font: 11px var(--mono); justify-self: end; text-align: right; overflow-wrap: anywhere; }
+  .vchips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .vchip { font: 600 10.5px var(--mono); padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer; }
+  .vchip.cur { border-color: var(--accent); color: var(--text); }
+  .vchip.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  .vchip.none { opacity: .55; border-style: dashed; }
+  .mix-bar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; font-size: 12.5px; padding: 6px 10px; margin: 6px 0; border-radius: 8px; background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
+  .warn-text { color: var(--warn); }
+  .code-view { margin-top: 10px; }
+  .code-view .code-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .code-view .chip-note { cursor: pointer; }
+  .code-view .chip-note.on { background: var(--accent); color: var(--on-accent); }
+  .code-view .chip-note.against { outline: 2px solid var(--warn); }
+  .code-lines { font: 12px/1.5 var(--mono); background: var(--surface-2); border-radius: 8px; padding: 8px 0; overflow: auto; max-height: 560px; }
+  .code-line { display: flex; white-space: pre; padding: 0 12px 0 0; }
+  .code-line .ln { flex: 0 0 44px; text-align: right; padding-right: 10px; color: var(--faint); user-select: none; }
+  .code-line .mk { flex: 0 0 14px; color: var(--faint); user-select: none; }
+  .code-line.add { background: color-mix(in srgb, var(--ok) 14%, transparent); }
+  .code-line.del { background: color-mix(in srgb, var(--bad) 14%, transparent); }
+  .code-line.fwd .ln { color: var(--accent); font-weight: 700; }
+  .code-line.skip { color: var(--faint); font-style: italic; padding-left: 58px; cursor: pointer; }
+  .tok-k { color: var(--accent); font-weight: 600; } .tok-s { color: var(--ok); } .tok-c { color: var(--faint); font-style: italic; } .tok-n { color: var(--warn); }
   .abox.varies-inside { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
   .abox.changed { outline: 2px solid var(--warn); outline-offset: 1px; }
   .abox.stacked { box-shadow: 4px 4px 0 -1px var(--surface), 4px 4px 0 0 var(--line), 8px 8px 0 -1px var(--surface), 8px 8px 0 0 var(--line); margin: 0 8px 8px 0; }
@@ -375,6 +420,19 @@
   .abox-meta { font-size: 11px; color: var(--faint); }
   .abox-kids { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; align-items: stretch; }
   .abox-more { align-self: start; margin-top: 4px; border: 1px dashed var(--line); background: transparent; border-radius: 6px; font-size: 11px; color: var(--muted); padding: 2px 8px; }
+
+  /* the pipeline of phases */
+  .pipeline { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr)); counter-reset: phase; }
+  .phase-tile { position: relative; min-height: 150px; }
+  .phase-tile.running { border-color: color-mix(in srgb, var(--run) 55%, var(--line)); }
+  .phase-num { position: absolute; top: 10px; right: 12px; width: 22px; height: 22px; border-radius: 50%; background: var(--surface-2);
+               display: grid; place-items: center; font-size: 12px; font-weight: 700; color: var(--muted); }
+  .phase-tile .tile-name { font-family: inherit; font-size: 13px; font-weight: 650; color: var(--text); padding-right: 26px; }
+  a.chip { text-decoration: none; }
+  .phase-nav { flex-wrap: wrap; width: fit-content; max-width: 100%; }
+  .figures-bento { grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); }
+  .figure-tile { margin: 0; padding: 8px; display: grid; gap: 6px; }
+  .figure-tile img { width: 100%; border-radius: 8px; background: #fff; }
 
   /* evolution and reports */
   .records { display: grid; gap: 2px; }
@@ -873,6 +931,9 @@ function readRoute() {
   else if (parts[0] === "run" && parts[2]) {
     route = {kind: "run", project: parts[1], id: parts[2]};
     if (view.kind === "live") setView({kind: "project", name: parts[1]});
+  } else if (parts[0] === "phase" && parts[2]) {
+    route = null;
+    setView({kind: "phase", name: parts[1], phase: parts[2]});
   } else if (parts[0] === "bench" && parts[2]) {
     route = null;
     setView({kind: "bench", name: parts[1], bench: parts.slice(2).join("/")});
@@ -1197,6 +1258,7 @@ function viewHash() {
   if (view.kind === "project") return `#/projects/${encodeURIComponent(view.name)}`;
   if (view.kind === "method") return `#/projects/${encodeURIComponent(view.name)}/${encodeURIComponent(view.method)}`;
   if (view.kind === "bench") return `#/bench/${encodeURIComponent(view.name)}/${encodeURIComponent(view.bench)}`;
+  if (view.kind === "phase") return `#/phase/${encodeURIComponent(view.name)}/${view.phase}`;
   return "#/";
 }
 let projectLoading = null;                          // {name, promise}: one request at a time
@@ -1211,7 +1273,7 @@ async function loadProject(name) {
 async function loadProjectsView() {
   try {
     if (view.kind === "projects") { projectsList = await call("api/projects"); projectsLoaded = Date.now(); }
-    else if (view.kind === "project" || view.kind === "method" || view.kind === "bench") await loadProject(view.name);
+    else if (["project", "method", "bench", "phase"].includes(view.kind)) await loadProject(view.name);
     projectsError = null;
   } catch (error) { projectsError = error.message; }
   renderProjectsView();
@@ -1418,6 +1480,7 @@ function renderProjectsView() {
   if (!projectPage || projectPage.project.name !== view.name) { root.replaceChildren(el("div", {class: "loading"}, "Loading…")); return; }
   if (view.kind === "project") renderProject(root);
   else if (view.kind === "bench") renderBench(root);
+  else if (view.kind === "phase") renderPhase(root);
   else renderMethod(root);
 }
 function historyNote(history) {
@@ -1536,7 +1599,12 @@ function renderProject(root) {
           running ? el("div", {}, el("b", {style: {color: "var(--run)"}}, running), el("span", {}, "running")) : null),
         last ? el("div", {class: "tiny faint"}, `last run ${ago(Date.now() / 1000 - last)}`) : el("div", {class: "tiny faint"}, "no run kept yet"));
     }))));
-  // datasets
+  out.splice(out.length - 1, 0, pipelineSection(project, runs));    // before the methods
+  out.push(latestRunsSection(project, runs));
+  root.replaceChildren(...out.filter(Boolean));
+}
+function datasetsSection(project, runs) {
+  const out = [];
   const datasets = {};
   for (const name of project.datasets || []) datasets[name] = {runs: 0, methods: new Set(), declared: true};
   for (const run of runs.filter((r) => !r.live)) for (const d of run.datasets || []) {
@@ -1551,9 +1619,279 @@ function renderProject(root) {
         info.runs ? `${info.runs} runs · ${[...info.methods].join(", ")}` : "declared, no run yet"),
         linked.length ? el("div", {class: "chips-row"}, linked.slice(0, 4).map((b) => el("a", {class: "chip-note", href: `#/bench/${encodeURIComponent(project.name)}/${encodeURIComponent(b)}`}, b))) : null);
     }))
-      : el("div", {class: "card empty-now"}, "No dataset declared or read yet.")));
-  out.push(benchmarksSection(project, runs));
-  out.push(latestRunsSection(project, runs));
+      : el("div", {class: "card empty-now"}, "No dataset declared or read yet. Declare them: useml project dataset add <name>.")));
+  return out;
+}
+// ── the phases of a project ──
+const PHASES = [
+  ["datasets", "Datasets & benchmarks", /download|fetch|ingest|dataset|load_data|scrape/i],
+  ["processing", "Data processing", /prep|process|extract|tokeni[sz]|encod|embed|feature|clean|split|augment|index|cache|convert/i],
+  ["modeling", "Modeling", /model|build|arch|network|net\b|init|construct|define/i],
+  ["training", "Training", /train|fit|finetune|fine_tune|optimi[sz]|learn|pretrain/i],
+  ["evaluation", "Evaluation on benchmarks", /eval|test|score|bench|report|metric|validat|predict|infer|leaderboard/i],
+  ["custom", "Custom evaluation", /plot|visual|figure|viz|tsne|t_sne|umap|pca|analy|inspect|explain|attention|probe|cluster|embedding_map|qualitative/i],
+];
+const CHECK_ORDER = ["custom", "evaluation", "training", "modeling", "processing", "datasets"];
+const DATA_OUTPUTS = new Set(["npz", "numpy", "array", "arrays", "table", "parquet", "data", "dataset", "processed"]);
+function globMatch(text, glob) {
+  return new RegExp(`^${glob.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".")}$`).test(text || "");
+}
+function phaseOf(step, project) {
+  // The same rule as useml.projects.phase_of: a protocol's kind; the project's globs; the
+  // word found first in the function's name; data outputs → processing; the step's name.
+  if (["evaluation", "processing"].includes(step.protocol?.kind)) return step.protocol.kind;
+  for (const [key, globs] of Object.entries(project.phases || {})) {
+    if (globs.some((g) => globMatch(step.name, g) || globMatch(step.function, g))) return key;
+  }
+  const texts = [(step.function || "").split(":").pop(), step.name];
+  for (let i = 0; i < texts.length; i++) {
+    if (i === 1 && DATA_OUTPUTS.has((step.output || "").toLowerCase())) return "processing";
+    const found = PHASES.map(([key, , word]) => { const m = word.exec(texts[i] || ""); return m ? [m.index, CHECK_ORDER.indexOf(key), key] : null; }).filter(Boolean);
+    if (found.length) return found.sort((a, b) => a[0] - b[0] || a[1] - b[1])[0][2];
+  }
+  return "other";
+}
+function phaseSteps(runs, phase, project) {
+  // [{run, step}] of the kept runs whose steps are in this phase, newest first.
+  const out = [];
+  for (const run of runs.filter((r) => !r.live).sort((a, b) => (b.ended || 0) - (a.ended || 0))) {
+    for (const step of run.steps || []) if (phaseOf(step, project) === phase) out.push({run, step});
+  }
+  return out;
+}
+function architecturesOf(runs) {
+  // {class: {params, runs, method, step, run}} of the models the runs returned.
+  const out = {};
+  for (const run of runs.filter((r) => !r.live)) for (const step of run.steps || []) for (const tree of Object.values(step.architecture || {})) {
+    const name = short(tree.class);
+    const entry = out[name] ||= {params: tree.params || 0, runs: 0, method: run.method, step: step.name, run};
+    entry.runs++;
+    if ((run.ended || 0) > (entry.run.ended || 0)) Object.assign(entry, {run, step: step.name, method: run.method, params: tree.params || 0});
+  }
+  return out;
+}
+function pipelineSection(project, runs) {
+  // Six tiles, one per phase, in the order work flows; a tile opens its phase.
+  const kept = runs.filter((r) => !r.live);
+  const benches = benchmarksOf(runs);
+  const datasets = new Set([...(project.datasets || []), ...kept.flatMap((r) => (r.steps || []).flatMap((s) => (s.inputs || []).map((d) => d.split("[")[0]))), ...kept.flatMap((r) => (r.datasets || []).map((d) => d.split("[")[0]))]);
+  const models = architecturesOf(runs);
+  const live = runs.filter((r) => r.live && r.status === "running");
+  const hours = (entries) => entries.reduce((a, e) => a + (e.step.seconds || 0), 0) / 3600;
+  const tile = (key, title, big, label, lines, extra = "") => el("a", {class: `card tile phase-tile ${extra}`, href: `#/phase/${encodeURIComponent(project.name)}/${key}`},
+    el("div", {class: "phase-num"}, `${PHASES.findIndex(([k]) => k === key) + 1}`), el("div", {class: "tile-name"}, title),
+    el("div", {class: "tile-value"}, big), el("div", {class: "tile-metric"}, label), ...lines.filter(Boolean).map((l) => el("div", {class: "tile-foot"}, l)));
+  const tiles = PHASES.map(([key, title]) => {
+    const entries = phaseSteps(runs, key, project);
+    const runsCount = new Set(entries.map((e) => e.run.experience)).size;
+    const stepNames = [...new Set(entries.map((e) => e.step.name))];
+    if (key === "datasets") return tile(key, title, `${datasets.size}`, `dataset${datasets.size === 1 ? "" : "s"} · ${Object.keys(benches).length} benchmarks`,
+      [[...datasets].slice(0, 3).join(", ") || "none declared yet", runsCount ? `${runsCount} runs fetch data` : null]);
+    if (key === "modeling") return tile(key, title, `${Object.keys(models).length}`, `model${Object.keys(models).length === 1 ? "" : "s"} recorded`,
+      [Object.entries(models).slice(0, 3).map(([c, m]) => `${c} ${params(m.params)}`).join(" · ") || "returned PyTorch modules appear here", runsCount ? `${runsCount} runs build models` : null]);
+    if (key === "training") return tile(key, title, `${runsCount}`, `run${runsCount === 1 ? "" : "s"}${live.length ? ` · ${live.length} running now` : ""}`,
+      [stepNames.slice(0, 3).join(", ") || "no training step yet", entries.length ? `${hours(entries).toFixed(1)} h of compute` : null], live.length ? "running" : "");
+    if (key === "evaluation") {
+      const top = Object.keys(benches).length;
+      return tile(key, title, `${top}`, `benchmark${top === 1 ? "" : "s"} scored · ${runsCount} runs`, [stepNames.slice(0, 3).join(", ") || "no evaluation step yet"]);
+    }
+    return tile(key, title, `${runsCount}`, `run${runsCount === 1 ? "" : "s"}`, [stepNames.slice(0, 3).join(", ") || (key === "custom" ? "plots, embeddings, analyses appear here" : "nothing yet"),
+      entries.length ? `${hours(entries).toFixed(1)} h of compute` : null]);
+  });
+  const other = phaseSteps(runs, "other", project);
+  return el("section", {}, el("h2", {}, "Pipeline ", el("span", {class: "count"}, "the project by phase; a tile opens it")),
+    el("div", {class: "pipeline"}, tiles),
+    other.length ? el("div", {class: "small muted", style: {marginTop: "8px"}}, `Not classified: ${[...new Set(other.map((e) => e.step.name))].slice(0, 6).join(", ")} — `,
+      el("code", {}, "useml project phase <phase> <step or module:function>")) : null);
+}
+function stepsTable(project, entries, limitKey) {
+  mapState.stepsAll ||= {};
+  const all = mapState.stepsAll[limitKey];
+  const shown = all ? entries : entries.slice(0, 30);
+  if (!entries.length) return el("div", {class: "card empty-now"}, "No step in this phase yet.");
+  return el("div", {}, el("div", {class: "card table-wrap map"}, el("table", {}, el("tbody", {}, shown.map(({run, step}) =>
+    el("tr", {onclick: () => go(`#/run/${encodeURIComponent(project.name)}/${run.id}`)},
+      el("td", {}, el("div", {}, run.experience, run.times > 1 ? el("span", {class: "faint small"}, ` ×${run.times}`) : null), el("div", {class: "sub"}, `${run.method || "(unassigned)"} · ${run.machine || ""}`)),
+      el("td", {}, el("div", {class: "mono small"}, step.name), el("div", {class: "sub mono"}, (step.function || "").split(":").pop())),
+      el("td", {}, step.done ? el("span", {class: "yes"}, "✓") : pill(run.status)),
+      el("td", {class: "num small"}, step.seconds ? duration(step.seconds) : ""),
+      el("td", {class: "small muted"}, run.ended ? ago(Date.now() / 1000 - run.ended) : "")))))),
+    entries.length > 30 ? el("button", {class: "btn small ghost", onclick: () => { mapState.stepsAll[limitKey] = !all; renderProjectsView(); }}, all ? "Fewer" : `All ${entries.length}`) : null);
+}
+function figuresGallery(project, entries) {
+  // Figures live on the machines (they are not kept in the history): those of runs a machine
+  // still reports are fetched when this page opens.
+  mapState.figures ||= {};
+  const byRun = [];
+  const seen = new Set();
+  for (const {run} of entries) if (!seen.has(run.experience)) { seen.add(run.experience); byRun.push(run); }
+  const located = byRun.slice(0, 12).map((run) => {
+    const machine = (state?.machines || []).find((m) => (m.snapshot.experiences || []).some((e) => e.name === run.experience));
+    return {run, alias: machine?.alias};
+  });
+  for (const {run, alias} of located) {
+    const key = `${alias}::${run.experience}`;
+    if (alias && !(key in mapState.figures)) {
+      mapState.figures[key] = null;
+      call(`api/experience?machine=${encodeURIComponent(alias)}&name=${encodeURIComponent(run.experience)}`)
+        .then((exp) => { mapState.figures[key] = exp.figures || []; renderProjectsView(); }).catch(() => { mapState.figures[key] = []; });
+    }
+  }
+  const cards = [];
+  for (const {run, alias} of located) {
+    const figures = alias ? mapState.figures[`${alias}::${run.experience}`] : undefined;
+    for (const f of figures || []) {
+      const img = el("img", {alt: `${run.experience} ${f.name}`, loading: "lazy"}); img.src = `data:image/png;base64,${f.png}`;
+      cards.push(el("figure", {class: "card figure-tile"}, img, el("figcaption", {class: "tiny muted"}, `${shortName(run.experience)} · ${f.step} · ${f.name}`)));
+    }
+  }
+  const missing = located.filter((x) => !x.alias).length;
+  return el("section", {}, el("h2", {}, "Figures ", el("span", {class: "count"}, "PNG files the steps wrote; from the machines that still have them")),
+    cards.length ? el("div", {class: "bento figures-bento"}, cards) : el("div", {class: "card empty-now"}, located.some((x) => x.alias && mapState.figures[`${x.alias}::${x.run.experience}`] === null) ? "Loading figures…" : "No figure yet: save PNG files in the step's folder (ctx.dir)."),
+    missing ? el("div", {class: "small muted"}, `${missing} run${missing > 1 ? "s are" : " is"} on machines that no longer report them: their figures are not here.`) : null);
+}
+// ── protocols: every model evaluated the same way, in one table ──
+function protocolRuns(runs, name) {
+  // [{run, step}] of kept runs that ran this protocol, newest first.
+  const out = [];
+  for (const run of runs.filter((r) => !r.live).sort((a, b) => (b.ended || 0) - (a.ended || 0))) {
+    for (const step of run.steps || []) if (step.protocol?.name === name) out.push({run, step});
+  }
+  return out;
+}
+function protocolTable(project, runs, name, declared) {
+  const used = protocolRuns(runs, name);
+  if (!used.length) return el("div", {class: "card empty-now"}, `No run has used “${name}” yet: e.step(projects.protocol("${name}"), model).`);
+  // Comparable: the protocol as declared now (its newest definition and code), unchanged.
+  const reference = used.find((u) => !(u.step.protocol.changed || []).length) || used[0];
+  const reason = (u) => (u.step.protocol.changed || []).length ? `changed ${u.step.protocol.changed.join(", ")}`
+    : u.step.protocol.hash !== reference.step.protocol.hash ? "another definition of the protocol"
+    : u.step.code && reference.step.code && u.step.code !== reference.step.code ? "another version of its code" : null;
+  const comparable = used.filter((u) => !reason(u)), apart = used.filter((u) => reason(u));
+  const inBench = (bench) => !declared.benchmarks?.length || declared.benchmarks.some((g) => globMatch(bench, g));
+  const scoresOf = (u) => {
+    const out = {};
+    for (const [key, value] of Object.entries(u.run.results || {})) {
+      if (!key.startsWith(`${u.step.name}.`) || typeof value !== "number") continue;
+      const where = benchOf(u.run, key);
+      if (where && inBench(where.bench) && (!declared.metrics?.length || declared.metrics.includes(where.metric))) out[`${where.bench}|${where.metric}`] = value;
+    }
+    return out;
+  };
+  const count = {};
+  for (const u of comparable) for (const id of Object.keys(scoresOf(u))) count[id] = (count[id] || 0) + 1;
+  const metrics = declared.metrics?.length ? declared.metrics.filter((m) => Object.keys(count).some((id) => id.endsWith(`|${m}`)))
+    : [...new Set(Object.keys(count).map((id) => id.split("|")[1]))].sort((a, b) => (MEASURE.test(a) ? 0 : 1) - (MEASURE.test(b) ? 0 : 1) || a.localeCompare(b)).slice(0, 2);
+  const main = metrics[0];
+  const benches = [...new Set(Object.keys(count).map((id) => id.split("|")[0]))].sort((a, b) =>
+    Object.entries(count).filter(([id]) => id.startsWith(`${b}|`)).reduce((x, [, n]) => x + n, 0) - Object.entries(count).filter(([id]) => id.startsWith(`${a}|`)).reduce((x, [, n]) => x + n, 0) || a.localeCompare(b));
+  // One row per model at its best run (on the average of the main metric).
+  const lower = main ? lowerIsBetter(main) : false;
+  const avg = (vals) => { const xs = benches.map((b) => vals[`${b}|${main}`]).filter((v) => typeof v === "number"); return xs.length ? xs.reduce((a, b) => a + b) / xs.length : null; };
+  const bestOf = new Map();
+  for (const u of comparable) {
+    const vals = scoresOf(u), a = avg(vals);
+    const kept = bestOf.get(u.run.experience);
+    if (!kept || (a !== null && (kept.avg === null || (lower ? a < kept.avg : a > kept.avg)))) bestOf.set(u.run.experience, {...u, vals, avg: a});
+  }
+  const rows = [...bestOf.values()].sort((a, b) => (a.avg === null) - (b.avg === null) || (lower ? a.avg - b.avg : b.avg - a.avg));
+  const values = (row) => ({...row.vals, [`__avg|${main}`]: row.avg});
+  const cols = [{id: `__avg|${main}`, bench: "Average", metric: main}, ...benches.flatMap((b) => metrics.map((m) => ({id: `${b}|${m}`, bench: b, metric: m}))).filter((c) => count[c.id])];
+  const ranks = {};
+  for (const c of cols) ranks[c.id] = [...new Set(rows.map((r) => values(r)[c.id]).filter((v) => typeof v === "number"))].sort((a, b) => lowerIsBetter(c.metric) ? a - b : b - a).slice(0, 2);
+  const byMethod = {};
+  for (const r of rows) (byMethod[r.run.method || "(unassigned)"] ||= []).push(r);
+  const methods = Object.keys(byMethod).sort((a, b) => (a === "(unassigned)") - (b === "(unassigned)")
+    || (b === project.focus) - (a === project.focus) || a.localeCompare(b));
+  const groups = [...new Set(cols.map((c) => c.bench))];
+  const head1 = el("tr", {}, el("th", {rowspan: "2", class: "run-col"}, "Model (its best run)"), el("th", {rowspan: "2"}, "Coverage"),
+    groups.map((g) => el("th", {colspan: String(cols.filter((c) => c.bench === g).length), class: "group-head group-end", title: g}, breakable(shortBench(g)))));
+  const head2 = el("tr", {}, cols.map((c) => el("th", {class: "result-col group-end", title: `${c.metric} — ${lowerIsBetter(c.metric) ? "lower" : "higher"} is better`}, breakable(c.metric))));
+  const bodies = methods.map((m) => el("tbody", {}, byMethod[m].map((row) => {
+    const covered = benches.filter((b) => typeof row.vals[`${b}|${main}`] === "number").length;
+    return el("tr", {class: row === rows[0] ? "top-row" : "", onclick: () => go(`#/run/${encodeURIComponent(project.name)}/${row.run.id}`)},
+      el("td", {class: "run-col", title: row.run.note || row.run.experience}, row.run.experience, el("div", {class: "sub"}, `${m}${m === project.focus ? " · focus" : ""} · v${row.run.version}`)),
+      el("td", {class: `num small${covered < benches.length ? " warn" : ""}`}, `${covered}/${benches.length}`),
+      cols.map((c) => { const v = values(row)[c.id], rank = typeof v === "number" ? ranks[c.id].indexOf(v) : -1;
+        return el("td", {class: `num${rank === 0 ? " first" : rank === 1 ? " second" : ""}`}, typeof v === "number" ? number(v) : "–"); }));
+  })));
+  const exportText = (format) => paperExport(format, {vary: [], cols, blocks: methods.map((m) => byMethod[m]).map((rs) => rs.map((r) => ({...r.run, _protocolValues: values(r)}))),
+    values: (run) => run._protocolValues, ranks});
+  const copy = (format) => async (event) => {
+    try { await navigator.clipboard.writeText(exportText(format)); event.target.textContent = "copied"; } catch (error) { /* no clipboard */ }
+    setTimeout(() => { event.target.textContent = format === "latex" ? "Copy LaTeX" : "Copy Markdown"; }, 1500);
+  };
+  return el("div", {class: "stack"},
+    el("div", {class: "card table-wrap map paper-wrap"}, el("table", {class: "paper"}, el("thead", {}, head1, head2), ...bodies)),
+    el("div", {class: "map-notes small muted"},
+      el("div", {}, `${rows.length} models · ${benches.length} benchmarks · average of ${main || "—"} over the benchmarks a model covers. `,
+        el("b", {}, "Bold"), ": best, ", el("u", {}, "underlined"), ": second; coverage in orange when a model misses benchmarks."),
+      el("div", {class: "actions"}, el("button", {class: "btn small", onclick: copy("latex")}, "Copy LaTeX"), el("button", {class: "btn small", onclick: copy("markdown")}, "Copy Markdown"))),
+    apart.length ? el("details", {class: "card block"}, el("summary", {class: "small"}, `${apart.length} run${apart.length > 1 ? "s" : ""} kept apart: not comparable`),
+      el("div", {class: "small", style: {marginTop: "6px"}}, apart.slice(0, 30).map((u) => el("div", {}, el("a", {href: `#/run/${encodeURIComponent(project.name)}/${u.run.id}`}, u.run.experience), ` — ${reason(u)}`)))) : null);
+}
+function protocolsSection(project, runs, kind) {
+  const protocols = Object.entries(project.protocols || {}).filter(([, p]) => p.kind === kind);
+  if (!protocols.length) {
+    return kind === "evaluation" ? el("section", {}, el("h2", {}, "Evaluation protocols"),
+      el("div", {class: "card onboard"}, el("h3", {}, "Evaluate every model the same way"),
+        el("div", {class: "small muted"}, "Declare the protocol once (its function, its fixed arguments, the metrics of its table), then use it as a step in every experience: all models land in one table, compared alike."),
+        commandLine("useml project protocol add standard -f mypkg.eval:evaluate -a split='\"test\"' -m accuracy"),
+        codeBlock(`from useml import projects\n\nwith exp.experience("wide/w4", method="wide") as e:\n    model = e.step(train, width=4)\n    e.step(projects.protocol("standard"), model)`))) : null;
+  }
+  return protocols.map(([name, declared]) => {
+    if (kind === "evaluation") {
+      return el("section", {}, el("h2", {}, `Protocol · ${name} `, el("span", {class: "count"}, declared.description || "every model evaluated the same way")),
+        el("div", {class: "small muted mono", style: {marginBottom: "8px"}}, `${declared.function}(${Object.entries(declared.args || {}).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(", ")})`),
+        protocolTable(project, runs, name, declared));
+    }
+    const used = protocolRuns(runs, name);
+    const codes = new Set(used.map((u) => u.step.code).filter(Boolean));
+    return el("section", {}, el("h2", {}, `Protocol · ${name} `, el("span", {class: "count"}, declared.description || "data processed the same way")),
+      el("div", {class: "small muted mono", style: {marginBottom: "8px"}}, `${declared.function}(${Object.entries(declared.args || {}).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(", ")})`),
+      el("div", {class: "bento"}, el("div", {class: "card tile"}, el("div", {class: "tile-name"}, "runs"), el("div", {class: "tile-value"}, `${new Set(used.map((u) => u.run.experience)).size}`),
+          el("div", {class: "tile-metric"}, `${codes.size || 1} code version${codes.size > 1 ? "s" : ""}`)),
+        el("div", {class: "card tile"}, el("div", {class: "tile-name"}, "changed by a run"), el("div", {class: "tile-value"}, `${used.filter((u) => (u.step.protocol.changed || []).length).length}`),
+          el("div", {class: "tile-metric"}, "runs that did not follow it"))),
+      stepsTable(project, used, `protocol-${name}`));
+  });
+}
+function renderPhase(root) {
+  const project = projectPage.project, runs = pageRuns();
+  const phase = PHASES.find(([k]) => k === view.phase) || ["other", "Not classified"];
+  const base = `#/projects/${encodeURIComponent(project.name)}`;
+  const entries = phaseSteps(runs, phase[0], project);
+  const out = [crumbs({label: "Projects", href: "#/projects"}, {label: project.name, href: base}, {label: phase[1]}),
+    el("div", {class: "page-head"}, el("h1", {}, phase[1])),
+    el("div", {class: "chips phase-nav"}, PHASES.map(([k, t], i) => el("a", {class: `chip${k === phase[0] ? " on" : ""}`, href: `#/phase/${encodeURIComponent(project.name)}/${k}`}, `${i + 1} · ${t}`)))];
+  if (phase[0] === "datasets") {
+    out.push(...datasetsSection(project, runs));
+    mapState.allBenches = true;
+    out.push(benchmarksSection(project, runs));
+  } else if (phase[0] === "modeling") {
+    const models = architecturesOf(runs);
+    out.push(el("section", {}, el("h2", {}, "Models ", el("span", {class: "count"}, "the PyTorch modules steps returned, as blocks")),
+      Object.keys(models).length ? el("div", {class: "stack"}, Object.entries(models).map(([cls, info]) => {
+        const methodRuns = runs.filter((r) => (r.method || "(unassigned)") === (info.method || "(unassigned)"));
+        const model = schemaModel(methodRuns.filter((r) => (r.steps || []).some((s) => s.name === info.step)));
+        return el("div", {}, el("div", {class: "small muted", style: {margin: "0 0 4px"}}, `${info.method || "(unassigned)"} · step ${info.step} · in ${info.runs} run${info.runs > 1 ? "s" : ""}`),
+          ...(model ? modelPanels(info.step, model, info.run, info.run) : []));
+      })) : el("div", {class: "card empty-now"}, "No model recorded yet: a step that returns a PyTorch module (useml ≥ 1.9) shows it here.")));
+  } else if (phase[0] === "training") {
+    const liveRunsNow = runs.filter((r) => r.live && r.status === "running");
+    if (liveRunsNow.length) out.push(runningSection(liveRunsNow));
+    const trainingRuns = [...new Set(entries.map((e) => e.run))];
+    out.push(curvesSection(trainingRuns));
+  } else if (phase[0] === "evaluation") {
+    out.push(...[protocolsSection(project, runs, "evaluation")].flat());
+    mapState.allBenches = false;
+    out.push(benchmarksSection(project, runs));
+  } else if (phase[0] === "processing") {
+    out.push(...[protocolsSection(project, runs, "processing")].flat());
+  } else if (phase[0] === "custom") {
+    out.push(figuresGallery(project, entries));
+  }
+  out.push(el("section", {}, el("h2", {}, "Steps ", el("span", {class: "count"}, `${entries.length} in this phase, newest first`)), stepsTable(project, entries, phase[0])));
   root.replaceChildren(...out.filter(Boolean));
 }
 function renderMethod(root) {
@@ -1740,7 +2078,7 @@ function schemaSection(project, allRuns) {
     familyChips(project, allRuns),
     el("div", {class: "toolbar"}, el("label", {class: "inline-label"}, "values of", select),
       el("span", {class: "small muted"}, "colored: varies across runs (hover: values tried) · outlined: differs from the best run")),
-    wrap, ...model.order.flatMap((name) => modelPanels(name, model, selected, bestRun)));
+    wrap, ...model.order.flatMap((name) => [...blockPanels(name, model, selected, bestRun), ...modelPanels(name, model, selected, bestRun)]));
 }
 // ── a model's blocks (captured when a step returns a PyTorch module) ──
 function archPathName(name) {
@@ -1812,8 +2150,274 @@ function modelPanels(stepName, model, selected, bestRun) {
       el("h4", {}, `Model of step “${stepName}”${name !== "model" ? ` (${name})` : ""} · ${short(tree.class)} · ${params(tree.params || 0)} parameters`,
         withArch.length > 1 ? el("span", {class: "faint small"}, ` · compared over ${withArch.length} runs`) : null),
       el("div", {class: "abox-root"}, box(tree, "", 0)),
-      el("div", {class: "tiny muted", style: {marginTop: "6px"}}, "A block holds its sub-blocks; its width follows its size. Colored: differs across runs; light: something inside does; outlined: differs from the best run. Hover a block for its class and dimensions."));
+      el("div", {class: "tiny muted", style: {marginTop: "6px"}}, "A block holds its sub-blocks; its width follows its size. Colored: differs across runs; light: something inside does; outlined: differs from the best run. Hover a block for its class and dimensions. The parts of the method and their code: declare them with @useml.block."));
   });
+}
+// ── the blocks declared in the code (@useml.block): how values flow between them ──
+function shownType(t) {
+  // The hint written in the code, completed by what was seen when it says more (a count, a
+  // shape): "list[int]" seen as "list[int]×3" → "list[int]×3"; "Tensor" → "Tensor · Tensor[float32, 8×512]".
+  if (!t.hint || t.type.startsWith(t.hint)) return t.type;
+  return /\d/.test(t.type) && t.type.includes("[") ? `${t.hint} · ${t.type}` : t.hint;
+}
+function blocksOf(run, stepName) { return run.steps.find((s) => s.name === stepName)?.blocks || null; }
+function blockPanels(stepName, model, selected, bestRun) {
+  // One panel per step whose code declares blocks: inputs → blocks → outputs, with arrows
+  // labelled by the value they carry. A block that calls other blocks opens on its inside.
+  // VERSIONS PICKED PER BLOCK: choose a version of each block (for the whole method); the
+  // panel then shows the best run that used that mix, and its score — or says it never ran.
+  if (!blocksOf(selected, stepName) && !model.kept.some((r) => blocksOf(r, stepName))) return [];
+  const withBlocks = model.kept.filter((r) => blocksOf(r, stepName));
+  mapState.blockPick ||= {};
+  const picks = mapState.blockPick[view.method] ||= {};
+  const main = primaryOf(projectPage.project, model.kept);
+  const lower = main ? lowerIsBetter(main) : false;
+  const scoreOf = (r) => typeof r.results?.[main] === "number" ? r.results[main] : null;
+  const bestAmong = (runs) => runs.filter((r) => scoreOf(r) !== null).sort((a, b) => lower ? scoreOf(a) - scoreOf(b) : scoreOf(b) - scoreOf(a))[0] || null;
+  const codesOf = (run) => { const out = {}; for (const st of run.steps || []) for (const [n, b] of Object.entries(st.blocks?.blocks || {})) if (b.code && !(n in out)) out[n] = b.code; return out; };
+  const matches = (run, mix) => { const codes = codesOf(run); return Object.entries(mix).every(([n, h]) => codes[n] === h); };
+  const picked = Object.keys(picks).length ? model.kept.filter((r) => matches(r, picks)) : [];
+  const shown = Object.keys(picks).length ? (bestAmong(picked) || picked.find((r) => blocksOf(r, stepName)) || selected) : selected;
+  const mine = blocksOf(shown, stepName) || blocksOf(selected, stepName) || blocksOf(withBlocks[0], stepName);
+  if (!mine || !Object.keys(mine.blocks || {}).length) return [];
+  const best = blocksOf(bestRun, stepName) || {blocks: {}};
+  mapState.blockScope ||= {};
+  const scopeKey = `${view.method}/${stepName}`;
+  let scope = mapState.blockScope[scopeKey] ?? null;
+  if (scope !== null && !mine.blocks[scope]) scope = null;
+  const blocks = mine.blocks, flow = mine.flow || [];
+  const here = Object.keys(blocks).filter((n) => (blocks[n].inside ?? null) === scope);
+  const edges = flow.filter((e) => (e.inside ?? null) === scope);
+  const nodes = new Map();                          // id -> {id, kind, name}
+  for (const e of edges) for (const id of [e.from, e.to]) if (!nodes.has(id)) nodes.set(id, {id, kind: id.startsWith("input:") ? "input" : id.startsWith("output:") ? "output" : "block", name: id.replace(/^(input|output):/, "")});
+  for (const n of here) if (!nodes.has(n)) nodes.set(n, {id: n, kind: "block", name: n});
+  // Columns: the longest path from an input; the outputs last.
+  const level = {};
+  for (const [id, n] of nodes) level[id] = 0;
+  for (let k = 0; k < nodes.size; k++) for (const e of edges) if (nodes.get(e.to)?.kind !== "input") level[e.to] = Math.max(level[e.to], level[e.from] + 1);
+  const blockLevels = [...nodes.values()].filter((n) => n.kind === "block").map((n) => level[n.id]);
+  const last = (blockLevels.length ? Math.max(...blockLevels) : 0) + 1;
+  for (const [id, n] of nodes) { if (n.kind === "output") level[id] = last; if (n.kind === "input") level[id] = 0; }
+  const columns = [];
+  for (const [id, n] of nodes) (columns[level[id]] ||= []).push(n);
+  // Across runs: the versions of each block's code, the values tried for each setting.
+  const across = {};
+  for (const run of withBlocks) for (const [name, b] of Object.entries(blocksOf(run, stepName).blocks || {})) {
+    const entry = across[name] ||= {codes: new Map(), settings: {}, used: []};
+    entry.used.push({run, hash: b.code, cls: b.class});
+    if (b.code && !entry.codes.has(b.code)) entry.codes.set(b.code, run.ended || 0);
+    for (const [k, v] of Object.entries(b.settings || {})) (entry.settings[k] ||= new Set()).add(JSON.stringify(v));
+  }
+  const versionName = (name, hash) => {
+    const ordered = [...(across[name]?.codes.entries() || [])].sort((a, b) => a[1] - b[1]).map(([h]) => h);
+    return ordered.includes(hash) ? `v${ordered.indexOf(hash) + 1}` : "";
+  };
+  const view_ = mapState.codeView;
+  const isOpen = (name) => view_ && view_.step === stepName && view_.block === name;
+  const versionChips = (name, b) => {
+    // One chip per version of this block: the best score of the runs that used it together
+    // with the versions picked for the other blocks ("—": that mix never ran).
+    const ordered = [...(across[name]?.codes.entries() || [])].sort((x, y) => x[1] - y[1]).map(([h]) => h);
+    if (ordered.length < 2) return null;
+    return el("div", {class: "vchips"}, ordered.map((h) => {
+      const trial = {...picks, [name]: h};
+      const top = bestAmong(model.kept.filter((r) => matches(r, trial)));
+      const isPicked = picks[name] === h;
+      return el("button", {class: `vchip${b.code === h ? " cur" : ""}${isPicked ? " on" : ""}${top ? "" : " none"}`,
+          title: top ? `best ${main} with ${versionName(name, h)}${Object.keys(picks).filter((k) => k !== name).length ? " and the other picks" : ""}: ${number(scoreOf(top))} (${shortName(top.experience)})\nclick: pick this version`
+                     : "never run with this version and the other picks: nothing measured",
+          onclick: (e) => { e.stopPropagation(); if (isPicked) delete picks[name]; else picks[name] = h; renderProjectsView(); }},
+        `${versionName(name, h)} ${top ? number(scoreOf(top)) : "—"}`);
+    }));
+  };
+  const typeRows = (b) => {
+    const rows = [...Object.entries(b.inputs || {}).map(([k, t]) => ["in", k, t]), ...Object.entries(b.outputs || {}).map(([k, t]) => ["out", k, t])];
+    if (!rows.length) return null;
+    return el("div", {class: "flow-types"}, rows.slice(0, 10).map(([dir, k, t]) =>
+      el("div", {class: `flow-type ${dir}`, title: `${dir === "in" ? "argument" : "returns"} ${k}\nseen: ${t.type}${t.hint ? `\nhint in the code: ${t.hint}` : ""}`},
+        el("span", {class: "dir"}, dir === "in" ? "→" : "←"), el("span", {class: "k"}, k), el("code", {}, shownType(t)))));
+  };
+  const card = (n) => {
+    if (n.kind !== "block") return el("div", {class: `flow-io ${n.kind}`, "data-node": n.id}, n.name);
+    const b = blocks[n.name] || {}, other = best.blocks?.[n.name], entry = across[n.name] || {codes: new Map(), settings: {}};
+    const varies = entry.codes.size > 1;
+    const inside = Object.values(blocks).filter((x) => x.inside === n.name).length;
+    const settings = Object.entries(b.settings || {}).filter(([, v]) => !(v && typeof v === "object" && v.$block));
+    const changedCode = shown !== bestRun && other && other.code !== b.code;
+    const row = ([k, v]) => {
+      const tried = entry.settings[k] || new Set();
+      const differs = shown !== bestRun && other && JSON.stringify(other.settings?.[k]) !== JSON.stringify(v);
+      return el("div", {class: `flow-set${tried.size > 1 ? " varies" : ""}${differs ? " changed" : ""}`,
+          title: `${k}\ntried: ${[...tried].map((t) => show(JSON.parse(t))).join(" · ")}${differs ? `\nbest run: ${show(other.settings?.[k] ?? "—")}` : ""}`},
+        el("span", {class: "atile-name"}, k), el("span", {class: "atile-value"}, show(v)));
+    };
+    return el("div", {class: `flow-block${varies || settings.some(([k]) => (entry.settings[k] || new Set()).size > 1) ? " varies" : ""}${changedCode ? " changed" : ""}`, "data-node": n.id,
+        title: `${b.class || ""}${b.calls ? `\n${b.calls.toLocaleString()} calls in this run` : ""}`},
+      el("div", {class: "flow-head"}, el("b", {}, n.name),
+        b.code ? el("button", {class: `abox-code${isOpen(n.name) ? " on" : ""}${varies ? " code-changed" : ""}`,
+          title: varies ? `${entry.codes.size} versions of its code across runs: open to compare` : "open its code",
+          onclick: (e) => { e.stopPropagation(); mapState.codeView = isOpen(n.name) ? null : {step: stepName, block: n.name, hash: b.code}; renderProjectsView(); }},
+          `code ${versionName(n.name, b.code)}${varies ? ` / ${entry.codes.size}` : ""}`) : null),
+      el("div", {class: "abox-class"}, short(b.class)),
+      b.doc ? el("div", {class: "flow-doc", title: b.doc}, b.doc.split("`").map((part, i) => i % 2 ? el("code", {}, part) : part)) : null,
+      versionChips(n.name, b),
+      typeRows(b),
+      settings.length ? el("div", {class: "flow-sets"}, settings.slice(0, 12).map(row),
+        settings.length > 12 ? el("span", {class: "tiny faint"}, `+${settings.length - 12} settings`) : null) : null,
+      inside ? el("button", {class: "abox-more", onclick: (e) => { e.stopPropagation(); mapState.blockScope[scopeKey] = n.name; renderProjectsView(); }}, `${inside} block${inside > 1 ? "s" : ""} inside ▸`) : null);
+  };
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "schema-links");
+  const lanes = el("div", {class: "flow-lanes"}, columns.filter(Boolean).map((col) => el("div", {class: "flow-col"}, col.map(card))));
+  const wrap = el("div", {class: "flow-wrap"}, svg, lanes);
+  requestAnimationFrame(() => {
+    const box = wrap.getBoundingClientRect();
+    svg.setAttribute("width", wrap.scrollWidth); svg.setAttribute("height", wrap.scrollHeight);
+    const pos = (id) => wrap.querySelector(`[data-node="${CSS.escape(id)}"]`)?.getBoundingClientRect();
+    const incoming = {};
+    for (const e of edges) (incoming[e.to] ||= []).push(e);
+    svg.innerHTML = `<defs><marker id="flow-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="var(--muted)"/></marker></defs>` +
+      edges.map((e) => {
+        const a = pos(e.from), b = pos(e.to);
+        if (!a || !b) return "";
+        const siblings = incoming[e.to], k = siblings.indexOf(e), spread = (k + 1) / (siblings.length + 1);
+        const x1 = a.right - box.left + wrap.scrollLeft, y1 = a.top - box.top + a.height / 2;
+        const x2 = b.left - box.left + wrap.scrollLeft - 2, y2 = b.top - box.top + Math.min(b.height * spread, 24 + 18 * k);
+        const mid = (x1 + x2) / 2;
+        const text = (e.label || "").replace(/[&<>]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;"}[c]));
+        const tx = x1 + (x2 - x1) * .5, ty = y1 + (y2 - y1) * .5 - 5;
+        return `<path d="M${x1},${y1} C${mid},${y1} ${mid},${y2} ${x2},${y2}" fill="none" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#flow-arrow)"/>` +
+          `<text x="${tx}" y="${ty}" text-anchor="middle" class="flow-label">${text}</text>`;
+      }).join("");
+  });
+  const crumbs = [];
+  for (let at = scope; at !== null; at = blocks[at]?.inside ?? null) crumbs.unshift(at);
+  const open = view_ && view_.step === stepName && blocks[view_.block] ? view_ : null;
+  const label = (n, h) => `${n} ${versionName(n, h)}`;
+  const mixBar = Object.keys(picks).length ? el("div", {class: "mix-bar"},
+    el("span", {}, "versions picked: ", el("b", {}, Object.entries(picks).map(([n, h]) => label(n, h)).join(" · "))),
+    picked.length
+      ? el("span", {}, ` → ${picked.length} run${picked.length > 1 ? "s" : ""} with this mix`,
+          bestAmong(picked) ? [`, best ${main} `, el("b", {}, number(scoreOf(bestAmong(picked)))), " (", el("a", {href: `#/run/${encodeURIComponent(projectPage.project.name)}/${bestAmong(picked).id}`}, shortName(bestAmong(picked).experience)), ")"] : ", no score yet")
+      : el("span", {class: "warn-text"}, " → never run: no score for this mix yet"),
+    el("a", {href: "#", onclick: (e) => { e.preventDefault(); mapState.blockPick[view.method] = {}; renderProjectsView(); }}, "clear")) : null;
+  return [el("div", {class: "card block model-panel"},
+    el("h4", {}, `Blocks of step “${stepName}”`, el("span", {class: "faint small"}, ` · ${Object.keys(blocks).length} declared with @useml.block${withBlocks.length > 1 ? ` · compared over ${withBlocks.length} runs` : ""}`)),
+    mixBar,
+    crumbs.length ? el("div", {class: "toolbar"}, el("a", {href: "#", onclick: (e) => { e.preventDefault(); mapState.blockScope[scopeKey] = null; renderProjectsView(); }}, stepName),
+      crumbs.map((c) => [" › ", el("a", {href: "#", onclick: (e) => { e.preventDefault(); mapState.blockScope[scopeKey] = c; renderProjectsView(); }}, c)])) : null,
+    wrap,
+    el("div", {class: "tiny muted", style: {marginTop: "6px"}}, "An arrow carries a value from the block that made it to the argument that took it; → in, ← out, with their types. Colored: a setting or the code differs across runs (hover: values tried); outlined: differs from the best run. The chips v1, v2… pick a version of a block, with the best score of the runs that used it with your other picks (— never run). “code vN”: its source and what changed."),
+    open ? codePanel(open, (across[open.block]?.used) || [], best.blocks?.[open.block]?.code) : null)];
+}
+// ── the code of a block: read from the dashboard only when it is opened ──
+const codeCache = new Map();                        // hash -> promise of {class, source, …}
+function blockCode(hash) {
+  if (!codeCache.has(hash)) codeCache.set(hash, call(`api/code?hash=${hash}`).catch((error) => { codeCache.delete(hash); throw error; }));
+  return codeCache.get(hash);
+}
+const PY_TOKENS = /(#.*$)|("""|\'\'\'|"(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?)|\b(def|class|return|if|else|elif|for|in|while|with|as|import|from|self|None|True|False|and|or|not|lambda|yield|super|try|except|finally|raise|pass|is|assert|break|continue|global|nonlocal|async|await)\b|(\b\d+(?:\.\d+)?(?:e-?\d+)?\b)/g;
+function pyLine(text) {
+  // One line of Python as spans: keywords, strings, comments, numbers. Text nodes only.
+  const out = [];
+  let at = 0;
+  for (const m of text.matchAll(PY_TOKENS)) {
+    if (m.index > at) out.push(text.slice(at, m.index));
+    out.push(el("span", {class: m[1] ? "tok-c" : m[2] ? "tok-s" : m[3] ? "tok-k" : "tok-n"}, m[0]));
+    at = m.index + m[0].length;
+  }
+  if (at < text.length) out.push(text.slice(at));
+  return out;
+}
+function lineDiff(a, b) {
+  // [{kind: "same"|"del"|"add", text, a, b}] — the longest common lines kept.
+  const n = a.length, m = b.length;
+  if (n * m > 400000) return [...a.map((t, i) => ({kind: "del", text: t, a: i + 1})), ...b.map((t, j) => ({kind: "add", text: t, b: j + 1}))];
+  const dp = Array.from({length: n + 1}, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  const out = [];
+  let i = 0, j = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && a[i] === b[j]) { out.push({kind: "same", text: a[i], a: i + 1, b: j + 1}); i++; j++; }
+    else if (i < n && (j === m || dp[i + 1][j] >= dp[i][j + 1])) { out.push({kind: "del", text: a[i], a: i + 1}); i++; }
+    else { out.push({kind: "add", text: b[j], b: j + 1}); j++; }
+  }
+  return out;
+}
+function codeLines(rows, first, folded) {
+  // rows: diff rows; long unchanged stretches fold ("… 14 same lines", click to show).
+  const out = [];
+  let k = 0;
+  while (k < rows.length) {
+    let end = k;
+    while (end < rows.length && rows[end].kind === "same") end++;
+    const stretch = end - k;
+    if (folded && stretch > 8) {
+      const keepHead = k === 0 ? 0 : 3, keepTail = end === rows.length ? 0 : 3;
+      for (const r of rows.slice(k, k + keepHead)) out.push(r);
+      const hidden = rows.slice(k + keepHead, end - keepTail);
+      if (hidden.length) out.push({kind: "skip", hidden});
+      for (const r of rows.slice(end - keepTail, end)) out.push(r);
+      k = end;
+    } else if (stretch) { out.push(...rows.slice(k, end)); k = end; }
+    else { out.push(rows[k]); k++; }
+  }
+  const box = el("div", {class: "code-lines"});
+  const draw = (r) => r.kind === "skip"
+    ? el("div", {class: "code-line skip", onclick: (e) => e.currentTarget.replaceWith(...r.hidden.map(draw))}, `… ${r.hidden.length} same lines`)
+    : el("div", {class: `code-line ${r.kind}${/^\s*def forward\b/.test(r.text) ? " fwd" : ""}`, "data-line": r.b || r.a},
+        el("span", {class: "ln"}, String((r.b || r.a) + first - 1)), el("span", {class: "mk"}, r.kind === "add" ? "+" : r.kind === "del" ? "−" : ""),
+        el("span", {}, pyLine(r.text)));
+  box.append(...out.map(draw));
+  return box;
+}
+function codePanel(view, used, bestHash) {
+  // The source of one block, its versions across runs, and what changed from another one.
+  // used: [{run, hash, cls}] — the runs that ran this block, and its code in each.
+  const main = primaryOf(projectPage.project, used.map((x) => x.run));
+  const lower = main ? lowerIsBetter(main) : false;
+  const versions = new Map();                       // hash -> runs that ran this version
+  for (const {run, hash} of used) if (hash) { if (!versions.has(hash)) versions.set(hash, []); versions.get(hash).push(run); }
+  const scoreOf = (r) => typeof r.results?.[main] === "number" ? r.results[main] : null;
+  const bestOf = (runs) => runs.filter((r) => scoreOf(r) !== null).sort((x, y) => lower ? scoreOf(x) - scoreOf(y) : scoreOf(y) - scoreOf(x))[0];
+  const order = [...versions.entries()].sort((x, y) => Math.min(...x[1].map((r) => r.ended || 0)) - Math.min(...y[1].map((r) => r.ended || 0)));
+  const names = new Map(order.map(([h], i) => [h, `v${i + 1}`]));
+  const against = view.against === undefined ? (bestHash && bestHash !== view.hash ? bestHash : null) : view.against;
+  const known = projectPage.code ? new Set(projectPage.code) : null;
+  const body = el("div", {class: "small muted"}, "reading the source…");
+  const set = (change) => { mapState.codeView = {...view, ...change}; renderProjectsView(); };
+  const chips = el("div", {class: "code-top"}, el("b", {}, `${view.block} · ${short(used.find((x) => x.hash === view.hash)?.cls || "")}`),
+    el("span", {class: "small muted"}, `${versions.size} version${versions.size === 1 ? "" : "s"} across ${used.length} runs · click: view · ⇧click: compare with`),
+    order.map(([h, runs]) => {
+      const top = bestOf(runs);
+      return el("span", {class: `chip-note${h === view.hash ? " on" : ""}${h === against ? " against" : ""}`,
+          title: `${runs.length} run${runs.length > 1 ? "s" : ""}: ${runs.slice(0, 6).map((r) => shortName(r.experience)).join(", ")}${runs.length > 6 ? "…" : ""}${h === bestHash ? "\nused by the best run" : ""}`,
+          onclick: (e) => e.shiftKey ? set({against: h === view.hash || h === against ? null : h}) : set({hash: h, against: undefined})},
+        `${names.get(h)} · ${runs.length} run${runs.length > 1 ? "s" : ""}${top ? ` · best ${number(scoreOf(top))}` : ""}${h === bestHash ? " ★" : ""}`);
+    }),
+    against ? el("span", {class: "small"}, `diff: ${names.get(against) || "?"} → ${names.get(view.hash) || "?"}`, " ",
+      el("a", {href: "#", onclick: (e) => { e.preventDefault(); set({against: null}); }}, "hide")) : null);
+  const missing = (h) => known && !known.has(h);
+  if (missing(view.hash) || (against && missing(against))) {
+    body.replaceChildren(el("div", {class: "small"}, "This version's source was not sent. On the machine that ran it: ",
+      el("code", {}, "useml monitor code on"), " then ", el("code", {}, "useml monitor resend"), ". Only its hash is known, which is enough to see where it changed."));
+  } else {
+    Promise.all([blockCode(view.hash), against ? blockCode(against) : null]).then(([block, other]) => {
+      const lines = block.source.replace(/\n$/, "").split("\n");
+      const methods = lines.map((t, i) => [t.match(/^\s+def (\w+)/)?.[1], i + 1]).filter(([m]) => m);
+      const rows = other ? lineDiff(other.source.replace(/\n$/, "").split("\n"), lines) : lines.map((t, i) => ({kind: "same", text: t, b: i + 1}));
+      const view_ = codeLines(rows, block.line || 1, Boolean(other));
+      const jump = (line) => view_.querySelector(`[data-line="${line}"]`)?.scrollIntoView({block: "center"});
+      body.replaceChildren(
+        el("div", {class: "code-top"}, el("span", {class: "small mono muted"}, `${block.module}:${block.line} · ${block.lines} lines`),
+          methods.map(([m, line]) => el("span", {class: `chip-note mono${m === "forward" ? " on" : ""}`, onclick: () => jump(line)}, m)),
+          other ? el("span", {class: "small"}, `${rows.filter((r) => r.kind === "add").length} lines added · ${rows.filter((r) => r.kind === "del").length} removed`) : null),
+        view_);
+      const forward = methods.find(([m]) => m === "forward");
+      if (forward && !other) requestAnimationFrame(() => { const row = view_.querySelector(`[data-line="${forward[1]}"]`); if (row) view_.scrollTop = row.offsetTop - 8; });
+    }).catch((error) => body.replaceChildren(el("div", {class: "small"}, `Cannot read the source (${error.message}). On its machine: `, el("code", {}, "useml monitor code on"), ".")));
+  }
+  return el("div", {class: "code-view"}, chips, body);
 }
 function countVarying(node) {
   if (node.key !== undefined && !node.children.size) return node.varying ? 1 : 0;
@@ -1830,6 +2434,10 @@ function changes(before, after) {
   const code = Object.fromEntries((before.steps || []).map((s) => [s.name, s.code]));
   const steps = (after.steps || []).filter((s) => s.code && code[s.name] && code[s.name] !== s.code).map((s) => s.name);
   if (steps.length) out.push(`code of ${steps.join(", ")}`);
+  const blockCodes = (run) => Object.fromEntries((run.steps || []).flatMap((s) => Object.entries(s.blocks?.blocks || {}).map(([n, b]) => [n, b.code])));
+  const was = blockCodes(before), now = blockCodes(after);
+  const moved = Object.keys(now).filter((n) => now[n] && was[n] && was[n] !== now[n]);
+  if (moved.length) out.push(`code of block ${moved.join(", ")}`);
   return out;
 }
 function evolutionSection(project, runs) {

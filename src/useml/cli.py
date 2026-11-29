@@ -376,7 +376,35 @@ def _edit_project(args) -> int:
         projects.init(name=args.name)
         print(f"written: {where}. Describe it: useml project describe \"…\"")
         return 0
-    if command == "describe":
+    if command == "protocol":
+        if args.protocol_command == "show":
+            declared = projects.declared() or {}
+            protocols = declared.get("protocols") or {}
+            if not protocols:
+                print("no protocol declared: useml project protocol add <name> --function module:function")
+            for name, entry in protocols.items():
+                print(f"{name} [{entry['kind']}] {entry['function']}"
+                      + (f" — {entry['description']}" if entry["description"] else ""))
+                if entry["args"]:
+                    print("  fixed: " + ", ".join(f"{k}={json.dumps(v)}" for k, v in entry["args"].items()))
+                if entry["metrics"] or entry["benchmarks"]:
+                    print(f"  metrics: {', '.join(entry['metrics']) or 'all'} · benchmarks: "
+                          f"{', '.join(entry['benchmarks']) or 'all'}")
+            return 0
+        if args.protocol_command == "rm":
+            path = projects.remove_protocol(args.name)
+        else:
+            fixed = {}
+            for item in args.arg:
+                key, _, text = item.partition("=")
+                fixed[key.strip()] = projects._literal(text.strip()) if text.strip() else None
+            path = projects.set_protocol(args.name, kind=args.kind, function=args.function, args=fixed,
+                                         metrics=args.metric, benchmarks=args.benchmark,
+                                         description=args.description,
+                                         create=args.protocol_command == "add")
+    elif command == "phase":
+        path = projects.set_phase(args.phase, args.globs)
+    elif command == "describe":
         path = projects.set_field("description", args.text)
     elif command == "focus":
         path = projects.set_field("focus", args.method)
@@ -424,6 +452,10 @@ def _info(args) -> int:
             text = info.benchmarks(src, args.name)
         elif command == "bench":
             text = info.bench(src, args.name, args.benchmark, metrics=args.metrics)
+        elif command == "protocol":
+            text = info.protocol_table(src, args.name, args.protocol)
+        elif command == "code":
+            text = info.code(src, args.name, args.block, against=args.against)
         elif command == "project":
             text = info.project(src, args.name, method=args.method, result=args.result,
                                 limit=args.limit, max_factors=args.factors,
@@ -448,7 +480,7 @@ def _project(args) -> int:
     from . import projects
     from ._settings import SettingsError
 
-    if args.project_command in ("init", "describe", "focus", "method", "dataset"):
+    if args.project_command in ("init", "describe", "focus", "method", "dataset", "phase", "protocol"):
         try:
             return _edit_project(args)
         except (projects.ProjectError, SettingsError) as error:
@@ -509,6 +541,31 @@ def _monitor(args) -> int:
             for number, line in enumerate(result["history_steps"], 1):
                 print(f"  {number}. {line}")
         print("next: useml monitor start   (on each machine that should report)")
+        return 0
+    if command == "code":
+        from . import _settings
+        from .monitor._share import DEFAULT_SHARE, settings as share_settings
+
+        share = share_settings()["share"]
+        if args.state == "status":
+            print("on: the source of the declared blocks (@useml.block) is sent, once per version"
+                  if "code" in share else "off: only the hash of each block's source is sent "
+                  "(useml monitor code on)")
+            return 0
+        explicit = _settings.get("monitor.share")
+        current = list(explicit) if explicit is not None else list(DEFAULT_SHARE)
+        if args.state == "on":
+            if "code" not in current:
+                current.append("code")
+        else:
+            current = [group for group in current if group != "code"]
+        path = _settings.edit("monitor.share", current)
+        print(f"code {args.state} in {path} ([monitor] share)")
+        if args.state == "on":
+            print("the sources of your model's classes (not torch's) go to your private dataset "
+                  "on Hugging Face, once per version, with the next finished runs")
+            print("for runs already sent: useml monitor resend")
+            print("restart the agent to apply: useml monitor stop && useml monitor start")
         return 0
     if command == "resend":
         count = monitor.resend()
@@ -750,6 +807,28 @@ def build_parser() -> argparse.ArgumentParser:
         verb_parser.add_argument("--result", "-r", metavar="KEY",
                                  help="the result its runs are ranked by (e.g. evaluate.f1)")
     method_commands.add_parser("rm").add_argument("name")
+    phase_parser = project_commands.add_parser(
+        "phase", help="put steps in a phase: datasets, processing, modeling, training, evaluation, custom")
+    phase_parser.add_argument("phase")
+    phase_parser.add_argument("globs", nargs="*", metavar="GLOB",
+                              help="step names or module:function (none: back to the default)")
+    protocol_parser = project_commands.add_parser(
+        "protocol", help="evaluation or processing protocols: the same for every model")
+    protocol_commands = protocol_parser.add_subparsers(dest="protocol_command", required=True)
+    protocol_commands.add_parser("show", help="the declared protocols")
+    for verb in ("add", "set"):
+        verb_parser = protocol_commands.add_parser(verb)
+        verb_parser.add_argument("name")
+        verb_parser.add_argument("--function", "-f", help="module:function that runs it")
+        verb_parser.add_argument("--kind", "-k", choices=["evaluation", "processing"])
+        verb_parser.add_argument("--arg", "-a", action="append", default=[], metavar="KEY=VALUE",
+                                 help="a fixed argument (TOML value: 300, \"test\", [1, 2]); KEY= removes it")
+        verb_parser.add_argument("--metric", "-m", action="append", metavar="NAME",
+                                 help="a metric of its table, the main one first")
+        verb_parser.add_argument("--benchmark", "-b", action="append", metavar="GLOB",
+                                 help="the benchmarks it covers")
+        verb_parser.add_argument("--description", "-d")
+    protocol_commands.add_parser("rm").add_argument("name")
     dataset_parser = project_commands.add_parser("dataset", help="add or remove datasets")
     dataset_commands = dataset_parser.add_subparsers(dest="dataset_command", required=True)
     dataset_commands.add_parser("add").add_argument("names", nargs="+")
@@ -778,6 +857,15 @@ def build_parser() -> argparse.ArgumentParser:
     info_bench.add_argument("name", help="the project")
     info_bench.add_argument("benchmark")
     info_bench.add_argument("--metrics", type=int, default=6)
+    info_code = info_commands.add_parser("code", parents=[info_common],
+                                         help="a block declared with @useml.block: its versions, its source")
+    info_code.add_argument("name", help="the project")
+    info_code.add_argument("block", help="its name (ranker), its class or its hash")
+    info_code.add_argument("--against", help="another version's hash: show what changed")
+    info_protocol = info_commands.add_parser("protocol", parents=[info_common],
+                                             help="a protocol's table: every model evaluated alike")
+    info_protocol.add_argument("name", help="the project")
+    info_protocol.add_argument("protocol")
     info_run = info_commands.add_parser("run", parents=[info_common],
                                         help="one kept run (id prefix or experience name)")
     info_run.add_argument("ref")
@@ -806,6 +894,9 @@ def build_parser() -> argparse.ArgumentParser:
     for name in ("start", "stop", "status"):
         monitor_commands.add_parser(name)
     monitor_commands.add_parser("resend", help="send every run record again (fills old ones)")
+    code_parser = monitor_commands.add_parser(
+        "code", help="send the source of the blocks declared with @useml.block (off by default)")
+    code_parser.add_argument("state", choices=["on", "off", "status"])
 
     config_parser = commands.add_parser("config", help="YAML configs")
     config_commands = config_parser.add_subparsers(dest="config_command", required=True)

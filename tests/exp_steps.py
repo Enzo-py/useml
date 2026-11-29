@@ -170,11 +170,19 @@ try:                                                     # a small PyTorch model
             self.norm = _nn.LayerNorm(8) if norm else _nn.Identity()
             self.mlp = _nn.Sequential(_nn.Linear(8, 16), _nn.GELU(), _nn.Linear(16, 8))
 
+        def forward(self, x):
+            return x + self.mlp(self.norm(x))                     # a residual block
+
     class TinyNet(_nn.Module):
         def __init__(self, depth: int, norm: bool):
             super().__init__()
             self.layers = _nn.ModuleList([TinyBlock(norm) for _ in range(depth)])
             self.head = _nn.Linear(8, 2)
+
+        def forward(self, x):
+            for layer in self.layers:
+                x = layer(x)
+            return self.head(x)
 except ImportError:                                      # pragma: no cover
     pass
 
@@ -182,3 +190,78 @@ except ImportError:                                      # pragma: no cover
 def tiny_net(depth: int, norm: bool):
     """A step returning a model: its blocks are recorded."""
     return TinyNet(depth, norm)
+
+
+def width_model(width: int):
+    return {"width": width}
+
+
+def score_on(model, split: str = "val", limit: int = 0):
+    """Two benchmarks, one metric each: what an evaluation protocol returns."""
+    return {"cifar": {"accuracy": 0.5 + model["width"] / 100},
+            "svhn": {"accuracy": 0.4 + model["width"] / 200}, "split": split}
+
+
+# ── declared blocks (useml.block): a small retrieval method in three parts ────
+from useml import block as _block
+
+
+@_block("query encoder")
+class QueryEncoder:
+    """Turns a query into a vector: the length of each word.
+
+    Only this first paragraph is the block's doc."""
+
+    def __init__(self, dim: int = 4, lowercase: bool = True):
+        self.dim, self.lowercase = dim, lowercase
+
+    def encode(self, query: str) -> list[int]:
+        words = query.lower().split() if self.lowercase else query.split()
+        return [len(w) for w in words][: self.dim]
+
+
+@_block("document encoder")
+class DocumentEncoder:
+    def __init__(self, dim: int = 4):
+        self.dim = dim
+
+    def encode(self, document):
+        return [len(w) for w in document.split()][: self.dim]
+
+
+@_block("ranker", outputs="score", doc="Counts the equal entries, over a temperature.")
+class Ranker:
+    def __init__(self, temperature: float = 1.0):
+        self.temperature = temperature
+
+    def score(self, query_vector, document_vector):
+        same = sum(a == b for a, b in zip(query_vector, document_vector))
+        return same / self.temperature
+
+
+@_block("ranker", outputs="score")
+class SharperRanker:
+    def __init__(self, temperature: float = 1.0):
+        self.temperature = temperature
+
+    def score(self, query_vector, document_vector):
+        same = sum(a == b for a, b in zip(query_vector, document_vector))
+        return (same / self.temperature) ** 2       # sharper
+
+
+@_block("retriever")
+class Retriever:
+    def __init__(self, ranker=None):
+        self.query = QueryEncoder()
+        self.document = DocumentEncoder()
+        self.ranker = ranker or Ranker()
+
+    def __call__(self, query, document):
+        return self.ranker.score(self.query.encode(query), self.document.encode(document))
+
+
+def retrieve(temperature: float = 1.0, sharp: bool = False):
+    retriever = Retriever((SharperRanker if sharp else Ranker)(temperature))
+    pairs = [("a red cat", "a big dog"), ("two birds", "one bird")] * 3
+    scores = [retriever(q, d) for q, d in pairs]
+    return {"accuracy": sum(scores) / len(scores) / 10}

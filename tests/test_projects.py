@@ -298,3 +298,267 @@ def test_a_restarted_dashboard_counts_its_history_at_once(project, tmp_path, mon
     monkeypatch.setattr(module, "_load_history", lambda: calls.append(1))
     client.get("/api/state")
     assert calls == []                                    # a failed read is not retried at once
+
+
+# ── phases ───────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("step,function,output,phase", [
+    ("model", "pkg.model:train_joint", "torch", "training"),            # the function decides
+    ("train", "x:train_with_metrics", None, "training"),              # first word wins
+    ("report", "x:evaluate_joint", "json", "evaluation"),
+    ("model", "x:build", "torch", "modeling"),
+    ("plot", "x:umap_embeddings", None, "custom"),
+    ("embed", "x:embed_images", "npz", "processing"),
+    ("train", "x:split_step", "npz", "processing"),                    # a split, not training
+    ("train", "x:run_step", "npz", "processing"),                      # data out: processing
+    ("train", "x:run_step", "torch", "training"),
+    ("download", "x:get", None, "datasets"),
+    ("summary", "x:summary", None, "other"),
+])
+def test_phase_of(step, function, output, phase):
+    assert projects.phase_of(step, function, None, output) == phase
+
+
+def test_project_phases_override_and_records(project, capsys):
+    from useml.cli import main
+
+    run("vision/base-a", 4)
+    record = projects.record(exp.open("vision/base-a"))
+    assert {s["name"]: s["phase"] for s in record["steps"]} == {"train": "training", "evaluate": "evaluation"}
+    assert record["steps"][0]["output"] == "json"
+    assert main(["project", "phase", "custom", "evaluate"]) == 0
+    assert projects.declared()["phases"] == {"custom": ["evaluate"]}
+    record = projects.record(exp.open("vision/base-a"))
+    assert {s["name"]: s["phase"] for s in record["steps"]}["evaluate"] == "custom"
+    assert main(["project", "phase", "nope", "x"]) == 2
+    assert main(["project", "phase", "custom"]) == 0                   # no glob: back to default
+    assert "phases" not in projects.declared() or not projects.declared()["phases"]
+
+
+def test_info_shows_the_pipeline(project):
+    from useml import info
+
+    run("vision/base-a", 4)
+    text = info.project(info.Local(), "robust-vision")
+    block = text.split("PIPELINE")[1].split("LATEST RUNS")[0]
+    assert "Training: 1 runs · steps train" in block
+    assert "Evaluation on benchmarks:" in block and "Custom evaluation: nothing yet" in block
+
+
+# ── protocols ────────────────────────────────────────────────────────────────
+
+def _evaluate(name, width, **changes):
+    with exp.experience(name, detach=False) as e:
+        model = e.step(steps.width_model, width, name="model")
+        e.step(projects.protocol("standard"), model, **changes)
+
+
+def test_protocols_declared_run_and_compared(project, capsys):
+    from useml import info
+    from useml.cli import main
+
+    assert main(["project", "protocol", "add", "standard", "-f", "exp_steps:score_on",
+                 "-a", "split=test", "-a", "limit=3", "-m", "accuracy", "-b", "cifar*",
+                 "-b", "svhn", "-d", "Test splits"]) == 0
+    assert main(["project", "protocol", "add", "standard", "-f", "exp_steps:score_on"]) == 2
+    assert main(["project", "protocol", "add", "bad", "-f", "no_colon"]) == 2
+    declared = projects.declared()["protocols"]["standard"]
+    assert declared["kind"] == "evaluation" and declared["args"] == {"split": "test", "limit": 3}
+    assert declared["metrics"] == ["accuracy"] and declared["benchmarks"] == ["cifar*", "svhn"]
+
+    standard = projects.protocol("standard")
+    with pytest.raises(projects.ProjectError):
+        projects.protocol("nope")
+
+    _evaluate("vision/base-a", 2)
+    _evaluate("wide/w16", 16)
+    _evaluate("wide/w8", 8, limit=99)                          # changes the protocol
+    record = projects.record(exp.open("vision/base-a"))
+    step = next(s for s in record["steps"] if s["name"] == "standard")   # named after it
+    assert step["protocol"] == {"name": "standard", "kind": "evaluation",
+                                "hash": standard.hash, "changed": []}
+    assert step["phase"] == "evaluation"
+    assert record["results"]["standard.cifar.accuracy"] == pytest.approx(0.52)
+    changed = projects.record(exp.open("wide/w8"))
+    assert next(s for s in changed["steps"] if s["name"] == "standard")["protocol"]["changed"] == ["limit"]
+
+    text = info.protocol_table(info.Local(), "robust-vision", "standard")
+    lines = text.splitlines()
+    assert lines[0].startswith('PROTOCOL standard [evaluation] exp_steps:score_on(split="test", limit=3)')
+    rows = [line for line in lines if line.startswith("  wide/") or line.startswith("  vision/")]
+    assert rows[0].startswith("  wide/w16") and rows[1].startswith("  vision/base-a")
+    assert "*0.66" in rows[0] and "2/2" in rows[0]
+    assert "wide/w8 — changed limit" in text and "wide/w8 |" not in text
+    with pytest.raises(info.InfoError):
+        info.protocol_table(info.Local(), "robust-vision", "nope")
+
+    # a processing protocol: its steps are data processing
+    assert main(["project", "protocol", "add", "prep", "-k", "processing",
+                 "-f", "exp_steps:width_model", "-a", "width=4"]) == 0
+    with exp.experience("vision/prep", detach=False) as e:
+        e.step(projects.protocol("prep"))
+    prep = projects.record(exp.open("vision/prep"))
+    assert prep["steps"][0]["phase"] == "processing" and prep["steps"][0]["protocol"]["name"] == "prep"
+    assert "1 runs used it" in info.protocol_table(info.Local(), "robust-vision", "prep")
+
+    # edit, show, remove
+    assert main(["project", "protocol", "set", "standard", "-a", "limit=5"]) == 0
+    assert projects.protocol("standard").hash != standard.hash
+    _evaluate("wide/w32", 32)                                  # the newest run sets the reference
+    assert "vision/base-a — another definition of the protocol" in \
+        info.protocol_table(info.Local(), "robust-vision", "standard")
+    capsys.readouterr()
+    assert main(["project", "protocol", "show"]) == 0
+    shown = capsys.readouterr().out
+    assert "standard" in shown and "prep" in shown
+    assert main(["project", "protocol", "rm", "prep"]) == 0
+    assert "prep" not in projects.declared()["protocols"]
+    assert main(["project", "protocol", "rm", "prep"]) == 2
+    assert "[tool.useml.project.protocols.standard.args]" in (project / "pyproject.toml").read_text()
+
+
+def test_protocol_tool_of_the_mcp(project):
+    from useml import mcp
+    from useml.cli import main
+
+    assert main(["project", "protocol", "add", "standard", "-f", "exp_steps:score_on", "-a", "split=test"]) == 0
+    _evaluate("wide/w4", 4)
+    listing = mcp.call("useml_protocol", {"project": "robust-vision", "local": True})
+    assert "standard [evaluation] exp_steps:score_on" in listing
+    table = mcp.call("useml_protocol", {"project": "robust-vision", "protocol": "standard", "local": True})
+    assert "wide/w4" in table and "1 models at their best run" in table
+    assert any(tool["name"] == "useml_protocol" for tool in mcp.TOOLS)
+
+
+# ── the code of a model's blocks ─────────────────────────────────────────────
+
+def _history_app(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from useml import monitor
+
+    monkeypatch.setenv("USEML_HISTORY_DIR", str(tmp_path / "history"))
+    monkeypatch.setenv("USEML_MONITOR_TOKEN", "local-secret")
+    monkeypatch.delenv("SPACE_ID", raising=False)
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(f"code_app_{time.time_ns()}", monitor.space_folder() / "app.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    client = TestClient(module.app)
+    agent = monitor.Agent(url="http://testserver", token="local-secret")
+    sent = []
+
+    def request(method, path, body=None, timeout=0):
+        sent.append(json.loads(body) if body else None)
+        return client.request(method, path, content=body, headers={
+            "X-Useml-Token": "local-secret", "Content-Type": "application/json"}).json()
+    monkeypatch.setattr(agent, "_request", request)
+    return module, client, agent, sent
+
+
+def test_declared_blocks_their_flow_settings_and_versions(project, tmp_path, monkeypatch, capsys):
+    pytest.importorskip("fastapi")
+    from useml.cli import main
+    from useml.exp import _blocks
+
+    for label, temperature, sharp in (("t1", 1.0, False), ("t2", 2.0, False), ("sharp", 1.0, True)):
+        with exp.experience(f"wide/rank/{label}", method="wide", detach=False) as e:
+            e.step(steps.retrieve, temperature, sharp, name="evaluate")
+    found = _blocks.read(exp.open("wide/rank/t1").path("evaluate"))
+    blocks = found["blocks"]
+    assert set(blocks) == {"retriever", "query encoder", "document encoder", "ranker"}
+    assert blocks["ranker"]["settings"] == {"temperature": 1.0} and blocks["ranker"]["calls"] == 6
+    assert blocks["query encoder"]["settings"] == {"dim": 4, "lowercase": True}
+    assert blocks["ranker"]["inside"] == "retriever" and blocks["retriever"]["inside"] is None
+    assert blocks["query encoder"]["doc"] == "Turns a query into a vector: the length of each word."
+    assert blocks["ranker"]["doc"] == "Counts the equal entries, over a temperature."
+    assert blocks["document encoder"]["doc"] == ""
+    assert blocks["query encoder"]["inputs"] == {"query": {"type": "str", "hint": "str"}}
+    assert blocks["query encoder"]["outputs"] == {"encode": {"type": "list[int]×3", "hint": "list[int]"}}
+    assert blocks["ranker"]["outputs"] == {"score": {"type": "float"}}
+    typed = {(f["from"], f["to"]): f.get("type") for f in found["flow"]}
+    assert typed[("query encoder", "ranker")] == "list[int]×3" and typed[("input:query", "retriever")] == "str"
+    arrows = {(f["from"], f["label"], f["to"], f["inside"]) for f in found["flow"]}
+    assert arrows == {
+        ("input:query", "query", "retriever", None), ("input:document", "document", "retriever", None),
+        ("retriever", "out", "output:out", None),
+        ("input:query", "query", "query encoder", "retriever"),
+        ("input:document", "document", "document encoder", "retriever"),
+        ("query encoder", "query_vector", "ranker", "retriever"),     # a list: followed too
+        ("document encoder", "document_vector", "ranker", "retriever"),
+        ("ranker", "score", "output:score", "retriever")}
+    assert "def score" in found["code"][blocks["ranker"]["code"]]["source"]
+    record = projects.record(exp.open("wide/rank/t2"))
+    step = record["steps"][0]
+    assert "code" not in step["blocks"] and step["blocks"]["blocks"]["ranker"]["settings"]["temperature"] == 2.0
+    assert record["factors"]["evaluate.ranker.temperature"] == 2.0          # a factor like the others
+    assert record["factors"]["evaluate.query encoder.dim"] == 4
+
+    from useml import info, mcp
+
+    text = info.project(info.Local(), "robust-vision", method="wide", family_name="rank")
+    assert "query: str, document: str → retriever [Retriever v1] → out: float (6 calls)" in text
+    assert "query encoder.query_vector: list[int]×3, document encoder.document_vector: list[int]×3 → ranker [" in text
+    assert "“Turns a query into a vector: the length of each word.”" in text
+    assert "versions of the blocks (ranker): best evaluate.accuracy per mix\n      ranker v2: 0.5 (1 run)\n      ranker v1: 0.2 (2 runs)" in text
+    assert "*temperature=1.0 [1.0, 2.0]" in text
+    assert "changed: evaluate.sharp false→true; code of block ranker" in text
+    code = info.code(info.Local(), "robust-vision", "ranker")
+    assert code.startswith("BLOCK ranker (exp_steps.") and "2 versions across 3 runs" in code
+    sharp = _blocks.read(exp.open("wide/rank/sharp").path("evaluate"))["blocks"]["ranker"]["code"]
+    plain = blocks["ranker"]["code"]
+    diff = info.code(info.Local(), "robust-vision", sharp, against=plain)
+    assert "+        return (same / self.temperature) ** 2       # sharper" in diff
+    with pytest.raises(info.InfoError, match="declared blocks: document encoder, query encoder, ranker, retriever"):
+        info.code(info.Local(), "robust-vision", "Nope")
+    assert "def score" in mcp.call("useml_code", {"project": "robust-vision", "block": "ranker", "local": True})
+
+    # off by default: hashes travel with the records, the sources do not
+    module, client, agent, sent = _history_app(tmp_path, monkeypatch)
+    agent.push(full=True)
+    assert len(sent[0]["records"]) == 3 and "code" not in sent[0]
+    assert not (tmp_path / "history" / "code").exists()
+    client.get("/?token=local-secret")
+    page = client.get("/api/project", params={"name": "robust-vision"}).json()
+    assert page["code"] == []
+    missing = client.get("/api/code", params={"hash": plain})
+    assert missing.status_code == 404 and "useml monitor code on" in missing.json()["detail"]
+    assert client.get("/api/code", params={"hash": "../../etc"}).status_code == 400
+
+    # on: once per version, read back only when asked
+    assert main(["monitor", "code", "status"]) == 0 and "off" in capsys.readouterr().out
+    assert main(["monitor", "code", "on"]) == 0
+    from useml.monitor._share import DEFAULT_SHARE, settings
+    assert settings()["share"] == [*DEFAULT_SHARE, "code"]
+    assert main(["monitor", "resend"]) == 0
+    agent.config = settings()
+    agent.push(full=True)
+    hashes = {b["code"] for r in ("t1", "sharp") for b in _blocks.read(exp.open(f"wide/rank/{r}").path("evaluate"))["blocks"].values()}
+    assert len(hashes) == 5 and set(sent[-1]["code"]) == hashes          # 3 runs, 5 sources, once each
+    kept = sorted(p.stem for p in (tmp_path / "history" / "code").glob("*.json"))
+    assert kept == sorted(hashes)
+    page = client.get("/api/project", params={"name": "robust-vision"}).json()
+    assert sorted(page["code"]) == kept
+    module._code_cache.clear()                                       # read from the history
+    source = client.get("/api/code", params={"hash": sharp}).json()
+    assert source["class"].endswith("SharperRanker") and "# sharper" in source["source"]
+    assert main(["monitor", "code", "off"]) == 0
+    assert "code" not in settings()["share"]
+
+
+def test_undeclared_classes_have_no_code(project):
+    pytest.importorskip("torch")
+    with exp.experience("wide/net/d2", method="wide", detach=False) as e:
+        e.step(steps.tiny_net, 2, True, name="model")
+    folder = exp.open("wide/net/d2").path("model")
+    tree = json.loads((folder / "architecture.json").read_text())["model"]
+    assert "code" not in tree and not (folder / "blocks.json").exists()   # the tree, not every LayerNorm's code
+
+
+def test_library_classes_have_no_source():
+    import collections
+
+    from useml.exp._architecture import own_source
+
+    assert own_source(collections.OrderedDict) is None              # the standard library
+    assert own_source(pytest.fixture.__class__) is None
+    assert own_source(steps.TinyNet)[0].startswith("class TinyNet")

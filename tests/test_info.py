@@ -196,7 +196,7 @@ def test_mcp_protocol(project, monkeypatch):
     assert [a.get("id") for a in answers] == [1, 2, 3, 4, 5, None]        # no answer to a notification
     assert answers[0]["result"]["protocolVersion"] == "2025-06-18"
     assert {t["name"] for t in answers[1]["result"]["tools"]} == {
-        "useml_overview", "useml_project", "useml_benchmarks", "useml_run", "useml_experience",
+        "useml_overview", "useml_project", "useml_benchmarks", "useml_protocol", "useml_code", "useml_run", "useml_experience",
         "useml_machine"}
     assert "train.steps" in answers[2]["result"]["content"][0]["text"]
     assert answers[2]["result"]["isError"] is False and answers[3]["result"]["isError"] is True

@@ -242,10 +242,14 @@ with exp.experience("wide/w4", method="wide") as e: ...
 ```
 
 Every finished run is recorded with its factors (arguments, configs and overrides,
-datasets) and its results, never its code. `useml project export` writes them as
-Markdown; the dashboard keeps them in a private dataset and shows, per method, the code
-versions, an ablation map, correlations between factors and results, and curves side by
-side. See [projects](src/useml/docs/projects.md).
+datasets) and its results; of its code, only fingerprints (hashes). `useml project export`
+writes them as Markdown; the dashboard keeps them in a private dataset and shows, per
+method, the code versions, an ablation map, correlations between factors and results,
+curves side by side, and the model's layers. Declare the parts of a method with
+`@useml.block` (an encoder, a ranker…): the dashboard draws how values flow between them,
+their settings and their code versions. A machine can also send their source
+(`useml monitor code on`, off by default) to read their logic and what changed between
+runs. See [projects](src/useml/docs/projects.md).
 
 ### Ask an AI assistant without pasting anything
 

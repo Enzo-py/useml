@@ -116,13 +116,18 @@ printed lines ([exp.md](exp.md)).
 | `useml datasets ls` / `info <name> [--split S]` / `prepare <name> [--force]` / `check <name>` | datasets and their drivers |
 | `useml monitor snapshot [--light]` / `serve [--port N]` / `deploy [--space ID] [--no-history]` / `start` / `stop` / `status` | the private dashboard and its agent |
 | `useml project show` / `runs` / `export [--format md\|json]` | this repository's project: methods, datasets, runs |
+| `useml info code <project> <block> [--against HASH]` | a block declared with `@useml.block`: its versions across runs, its source, a diff |
+| `useml info protocol <project> <protocol>` | a protocol's table: every model at its best run, evaluated alike |
 | `useml info [project <name> [-m M] \| run <ref> [--code] \| exp <machine>:<name> \| machine <m>] [--local] [--json]` | runs, projects, machines in few words; read only ([info.md](info.md)) |
 | `useml mcp` | the same views as MCP tools for AI assistants |
+| `useml monitor code on\|off\|status` | send the source of the declared blocks to the private dashboard (off by default) |
 | `useml monitor resend` | send every run record of this machine again (fills records kept by an older useml) |
 | `useml project init [--yes] [--name N]` | propose a `[project]` from the experiences that exist; `--yes` writes it (additions only) |
 | `useml project describe <text>` / `focus <method>` | the description, the method you work on |
 | `useml project method add\|set <name> [-d TEXT] [-s STATUS] [-e GLOB…] [-r RESULT]` / `method rm <name>` | the methods (`-r`: the result its runs are ranked by) |
 | `useml project dataset add\|rm <name>…` | the datasets of the project |
+| `useml project protocol show` / `add\|set <name> [-f MODULE:FUNCTION] [-k evaluation\|processing] [-a KEY=VALUE…] [-m METRIC…] [-b GLOB…] [-d TEXT]` / `rm <name>` | protocols: one way to evaluate or process data for every model; `projects.protocol(name)` is the step |
+| `useml project phase <phase> [GLOB…]` | put steps in a phase (datasets, processing, modeling, training, evaluation, custom); no glob: back to the guess |
 | `useml config ls` / `describe <name>` / `show <name> [k=v ...]` / `find <hash>` | configs |
 | `useml exp ls` / `show` / `follow` / `log [-n N]` / `run [--no-follow]` / `stop [--now]` / `why` / `attach` / `stack` `<name>` | experiences |
 | `useml exp bundle <name> [-o DIR] [--data auto\|rows\|none] [--archive] [--checkpoints] [--partial]` | standalone archive |

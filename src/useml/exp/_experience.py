@@ -357,6 +357,18 @@ class Builder:
         Context (folder, log, progress, checkpoints, should_stop)."""
         if not self._open:
             raise RuntimeError("e.step(…) is only valid inside the `with` block")
+        protocol = None
+        from ..projects import Protocol
+
+        if isinstance(fn, Protocol):
+            # A declared protocol: its function and fixed arguments; a call that changes one
+            # is recorded, so its scores are kept apart from the protocol's table.
+            changed = sorted(key for key, value in kwargs.items()
+                             if key in fn.args and value != fn.args[key])
+            protocol = {"name": fn.name, "kind": fn.kind, "hash": fn.hash, "changed": changed}
+            kwargs = {**fn.args, **kwargs}
+            name = name or fn.name
+            fn = fn.target()
         path = importable(fn)
         where = f"{name or path}"
         declared_args = [recipe(value, self, where=f"{where} argument {index}")
@@ -373,7 +385,8 @@ class Builder:
         target = getattr(fn, "target", fn)
         self._steps.append({"ref": ref, "function": path, "args": declared_args,
                             "kwargs": declared_kwargs, "code": code_hash(target),
-                            "arg_names": _positional_names(target, len(args))})
+                            "arg_names": _positional_names(target, len(args)),
+                            "protocol": protocol})
         return ref
 
     def build(self) -> Experience:
@@ -405,7 +418,8 @@ class Builder:
             steps.append({"name": entry["ref"].name, "function": entry["function"],
                           "args": args, "kwargs": kwargs, "reads": upstream,
                           "fingerprint": fingerprint, "code": entry["code"],
-                          "arg_names": entry["arg_names"]})
+                          "arg_names": entry["arg_names"],
+                          **({"protocol": entry["protocol"]} if entry["protocol"] else {})})
         spec = {"format": FORMAT, "name": self.name, "note": self.note, "steps": steps,
                 "method": self.method, "tags": self.tags,
                 "fingerprint": hashlib.sha256("|".join(fingerprints.values()).encode())

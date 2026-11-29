@@ -22,7 +22,7 @@ Encoder.built = 0
 
 
 class Matcher:
-    def __init__(self, alpha: float = 0.5, solver: str = "sinkhorn", steps: int = 10):
+    def __init__(self, alpha: float = 0.5, solver: str = "greedy", steps: int = 10):
         self.alpha, self.solver, self.steps = alpha, solver, steps
 
 
@@ -82,7 +82,7 @@ def test_tree_is_built_in_depth_and_omitted_keys_stay_default(lib):
     """)
     model = lib.load("m")
     assert model.encoder.dim == 768 and model.encoder.name == "ViT-B"
-    assert model.matcher.alpha == 0.2 and model.matcher.solver == "sinkhorn"
+    assert model.matcher.alpha == 0.2 and model.matcher.solver == "greedy"
     assert model.config.display_name == "My model"
 
 
@@ -338,7 +338,7 @@ def test_diff_completes_defaults(lib):
     from useml.config import _write
 
     write(lib, "short", "type: Matcher\n")
-    write(lib, "long", "type: Matcher\nalpha: 0.5\nsolver: sinkhorn\nsteps: 10\n")
+    write(lib, "long", "type: Matcher\nalpha: 0.5\nsolver: greedy\nsteps: 10\n")
     assert _write.diff(lib, "short", "long") == {}
     write(lib, "other", "type: Matcher\nsteps: 11\n")
     assert _write.diff(lib, "short", "other", build=False) == {"steps": (10, 11)}

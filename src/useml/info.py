@@ -20,6 +20,7 @@ between runs (the others once), curves as first → last (best @x), long lists c
 """
 from __future__ import annotations
 
+import fnmatch
 import json
 import math
 import re
@@ -84,6 +85,9 @@ class Remote:
     def setup(self, machine: str) -> dict | None:
         return self.get("/api/setup", machine=machine)
 
+    def code(self, digest: str) -> dict | None:
+        return self.get("/api/code", hash=digest)
+
 
 class Local:
     """This machine only: its experiences, its projects' ended runs."""
@@ -147,6 +151,17 @@ class Local:
 
     def setup(self, machine: str) -> dict | None:
         return self._full.get("setup")
+
+    def code(self, digest: str) -> dict | None:
+        from . import exp
+        from .exp._blocks import sources
+
+        for experience in exp.ls():
+            for step in experience.steps():
+                block = sources(experience.path(step["name"])).get(digest)
+                if block:
+                    return block
+        return None
 
 
 def source(*, local: bool = False):
@@ -455,6 +470,12 @@ def diff(before: dict, after: dict, *, limit: int = 5) -> list[str]:
     out = changes[:limit] + ([f"+{len(changes) - limit} more"] if len(changes) > limit else [])
     if code:
         out.append("code of " + ",".join(code))
+    block_codes = lambda run: {name: blk.get("code") for s in run.get("steps") or []
+                               for name, blk in ((s.get("blocks") or {}).get("blocks") or {}).items()}
+    old, new = block_codes(before), block_codes(after)
+    moved = [name for name, h in new.items() if h and old.get(name) not in (None, h)]
+    if moved:
+        out.append("code of block " + ", ".join(moved))
     return out
 
 
@@ -657,6 +678,198 @@ def architecture(kept: list[dict], step: str, best: dict, *, depth: int = 3) -> 
     return lines
 
 
+def _shown_type(edge: dict) -> str | None:
+    """The type hint written in the code, or what was seen when it says more (`list[int]×3`)."""
+    hint, seen = edge.get("hint"), edge.get("type")
+    if not hint or (seen and seen.startswith(hint)):
+        return seen
+    return f"{hint} · {seen}" if seen and "[" in seen and any(c.isdigit() for c in seen) else hint
+
+
+def flow(kept: list[dict], step: str, best: dict, main: str | None = None) -> list[str]:
+    """The blocks declared with `useml.block` that ran in this step, in the order values
+    flow: `inputs → block [Class vN] → outputs`, its settings in the best run, `*` for what
+    varies across runs; a block called inside another is indented under it."""
+    mine = next((s.get("blocks") for s in best.get("steps") or [] if s["name"] == step), None)
+    if not mine or not mine.get("blocks"):
+        return []
+    found = _blocks_in(kept)
+    blocks, edges = mine["blocks"], mine.get("flow") or []
+    lines = [f"    blocks (declared in the code; settings of this run, *varies [tried]):"]
+
+    def order(inside):
+        names = [n for n, b in blocks.items() if b.get("inside") == inside]
+        level = {n: 0 for n in names}
+        for _ in range(len(names)):                         # longest path from the inputs
+            for e in edges:
+                if e.get("inside") == inside and e["from"] in level and e["to"] in level:
+                    level[e["to"]] = max(level[e["to"]], level[e["from"]] + 1)
+        return sorted(names, key=lambda n: (level[n], names.index(n)))
+
+    def walk(inside, indent):
+        for name in order(inside):
+            block = blocks[name]
+            into = [e for e in edges if e["to"] == name and e.get("inside") == inside]
+            out = [e for e in edges if e["from"] == name and e.get("inside") == inside]
+            def typed(e, text):
+                kind = _shown_type(e)
+                return f"{text}: {kind}" if kind else text
+            sources = ", ".join(dict.fromkeys(typed(e, e["label"] if e["from"].startswith("input:") else f"{e['from']}.{e['label']}") for e in into))
+            targets = ", ".join(dict.fromkeys(typed(e, e["label"]) for e in out))
+            entry = found.get(name) or {"versions": {}}
+            version = ""
+            if block.get("code"):
+                ordered = list(entry["versions"])
+                version = f" v{ordered.index(block['code']) + 1}" if block["code"] in ordered else ""
+                if len(ordered) > 1:
+                    version = f" *{version.strip()} of {len(ordered)}"
+            settings = []
+            for key, value in (block.get("settings") or {}).items():
+                if isinstance(value, dict) and set(value) == {"$block"}:
+                    continue
+                tried = entry.get("settings", {}).get(key, set())
+                star = "*" if len(tried) > 1 else ""
+                settings.append(f"{star}{key}={_short(value)}" + (f" [{', '.join(sorted(tried))[:60]}]" if star else ""))
+            lines.append(f"    {'  ' * indent}{sources or '·'} → {name} [{block.get('class', '').split('.')[-1]}{version}]"
+                         + (f" → {targets}" if targets else "") + (f" ({block['calls']} calls)" if block.get("calls") else ""))
+            if block.get("doc"):
+                lines.append(f"    {'  ' * indent}    “{block['doc'][:200]}”")
+            if settings:
+                lines.append(f"    {'  ' * indent}    " + " ".join(settings)[:300])
+            walk(name, indent + 1)
+    walk(None, 1)
+    lines += _mixes(kept, [n for n in blocks if len(found.get(n, {}).get("versions", {})) > 1], found, main)
+    if any(b.get("code") for b in blocks.values()):
+        lines.append("    source of a block: useml info code <project> <block>")
+    return lines
+
+
+def _mixes(kept: list[dict], names: list[str], found: dict, main: str | None) -> list[str]:
+    """For the blocks whose code changed across runs: each mix of their versions that ran,
+    with its best main result — an ablation over versions."""
+    if not names or not main:
+        return []
+    label = {n: {h: f"v{i + 1}" for i, h in enumerate(found[n]["versions"])} for n in names}
+    groups: dict = {}
+    for run in kept:
+        codes = {n: b.get("code") for s in run.get("steps") or []
+                 for n, b in ((s.get("blocks") or {}).get("blocks") or {}).items()}
+        if not all(codes.get(n) for n in names):
+            continue
+        groups.setdefault(tuple(label[n].get(codes[n], "?") for n in names), []).append(run)
+    rows = []
+    for mix, runs in groups.items():
+        top = _best(runs, main)
+        rows.append((top["results"][main] if top else None, mix, len(runs)))
+    rows.sort(key=lambda row: (row[0] is None, -(row[0] or 0) if not lower_is_better(main) else (row[0] or 0)))
+    lines = [f"    versions of the blocks ({', '.join(names)}): best {main} per mix"]
+    for value, mix, count in rows[:12]:
+        lines.append(f"      {' · '.join(f'{n} {v}' for n, v in zip(names, mix))}: "
+                     f"{num(value) if value is not None else '—'} ({count} run{'s' if count > 1 else ''})")
+    return lines
+
+
+def _short(value) -> str:
+    text = json.dumps(value, ensure_ascii=False) if not isinstance(value, str) else value
+    return text if len(text) <= 40 else text[:39] + "…"
+
+
+def _blocks_in(runs: list[dict]) -> dict:
+    """{block name: {"class", "versions": {hash: [run…]} (oldest first), "settings": {key:
+    {values}}}} for the declared blocks of these runs."""
+    found: dict = {}
+    for run in sorted(runs, key=lambda r: r.get("ended") or 0):
+        for step in run.get("steps") or []:
+            for name, block in ((step.get("blocks") or {}).get("blocks") or {}).items():
+                entry = found.setdefault(name, {"class": block.get("class", ""), "versions": {}, "settings": {}})
+                if block.get("code"):
+                    users = entry["versions"].setdefault(block["code"], [])
+                    if run not in users:
+                        users.append(run)
+                for key, value in (block.get("settings") or {}).items():
+                    entry["settings"].setdefault(key, set()).add(_short(value))
+    return found
+
+
+def code(src, name: str, ref: str, *, against: str | None = None) -> str:
+    """The source of one declared block (`useml.block`): `ref` is its name, its class or a
+    hash (a prefix); every version of that block across runs, the source of the chosen one (the best
+    run's by default), and with `against`, what changed from that other version."""
+    import difflib
+
+    page = src.project(name)
+    if page is None:
+        raise InfoError(f"no project {name!r}")
+    runs = page["runs"]
+    named = {n: b for n, b in _blocks_in(runs).items() if b["versions"]}
+    if not named:
+        return (f"no block with code in {name}: declare the parts of the method with "
+                f"@useml.block (useml ≥ 2.0), then run")
+    by_hash = {h: n for n, b in named.items() for h in b["versions"]}
+    block_name = ref if ref in named else next(
+        (n for n, b in named.items() if b["class"] == ref or b["class"].split(".")[-1] == ref), None) \
+        or next((by_hash[h] for h in by_hash if h.startswith(ref)), None)
+    if block_name is None:
+        raise InfoError(f"no block {ref!r} in {name}; declared blocks: {', '.join(sorted(named))}")
+    cls = named[block_name]["class"]
+    blocks = {h: {"class": cls, "runs": users} for h, users in named[block_name]["versions"].items()}
+    chosen = [h for h in blocks if h.startswith(ref)]
+    versions = list(blocks)
+    label = {h: f"v{i + 1}" for i, h in enumerate(versions)}
+    from collections import Counter
+
+    from .projects import main_result
+
+    used = [r for h in versions for r in blocks[h]["runs"]]
+    method = Counter(r.get("method") for r in used).most_common(1)[0][0]
+    declared = ((page["project"].get("methods") or {}).get(method) or {}).get("result")
+    main = declared or main_result(k for r in used for k in (r.get("results") or {}))
+
+    def best(of):
+        scored = [r for r in of if main and isinstance((r.get("results") or {}).get(main), (int, float))]
+        if not scored:
+            return None
+        return (min if lower_is_better(main) else max)(scored, key=lambda r: r["results"][main])
+    tops = {h: best(blocks[h]["runs"]) for h in versions}
+    overall = best([r for h in versions for r in blocks[h]["runs"]])
+    pick = chosen[0] if chosen else \
+        next((h for h in versions if overall and overall in blocks[h]["runs"]), versions[-1])
+    docs = {blk.get("code"): blk.get("doc") for r in runs for st in r.get("steps") or []
+            for n, blk in ((st.get("blocks") or {}).get("blocks") or {}).items() if n == block_name and blk.get("doc")}
+    lines = [f"BLOCK {block_name} ({cls}) — {len(versions)} version{'s' if len(versions) > 1 else ''} across "
+             f"{len({id(r) for h in versions for r in blocks[h]['runs']})} runs"
+             + (f" · ranked by {main}" if main else "")]
+    for h in versions:
+        top = tops[h]
+        lines.append(f"  {label[h]} {h}: {len(blocks[h]['runs'])} runs"
+                     + (f" · best {num(top['results'][main])} ({top['experience']})" if top else "")
+                     + (" ★ best run" if overall and overall in blocks[h]["runs"] else "")
+                     + (" ← shown" if h == pick else ""))
+    if docs.get(pick):
+        lines.append(f"  {label[pick]}: “{docs[pick]}”")
+    block = src.code(pick) if hasattr(src, "code") else None
+    if block is None:
+        lines.append(f"source of {label[pick]} not shared: on the machine that ran it, "
+                     f"useml monitor code on, then useml monitor resend")
+        return "\n".join(lines)
+    other_hash = next((h for h in by_hash if h.startswith(against)), None) if against else None
+    if against and other_hash is None:
+        raise InfoError(f"no version {against!r} of {cls}: {', '.join(versions)}")
+    other = src.code(other_hash) if other_hash else None
+    if other_hash and other is None:
+        lines.append(f"source of {label.get(other_hash, other_hash)} not shared: no diff")
+    if other is not None:
+        lines.append(f"DIFF {label.get(other_hash, other_hash)} → {label[pick]} ({block['module']}:{block['line']}):")
+        lines += [line.rstrip("\n") for line in difflib.unified_diff(
+            other["source"].splitlines(), block["source"].splitlines(), lineterm="", n=2)][2:]
+    else:
+        lines.append(f"SOURCE {label[pick]} ({block['module']}:{block['line']}, {block['lines']} lines):")
+        lines += block["source"].rstrip("\n").splitlines()
+        if len(versions) > 1:
+            lines.append(f"what changed from another version: useml info code {name} {pick} --against <hash>")
+    return "\n".join(lines)
+
+
 def schema(runs: list[dict], method: str, main: str | None) -> list[str]:
     """The method as data → steps (their components, as a tree) → benchmarks, with the
     values of its best run; `*name=value [tried]` for components that vary."""
@@ -705,6 +918,7 @@ def schema(runs: list[dict], method: str, main: str | None) -> list[str]:
             else:
                 shown = varying + [t for t in items if not t.startswith("*")][:6 - len(varying)]
                 lines.append(f"    {' · '.join(shown)}" + (f" +{len(items) - len(shown)}" if len(items) > len(shown) else ""))
+        lines += flow(kept, name, best, main)
         lines += architecture(kept, name, best)
     benches = {b for (b, _) in scores(best)}
     if benches:
@@ -712,11 +926,143 @@ def schema(runs: list[dict], method: str, main: str | None) -> list[str]:
     return lines
 
 
+def protocol_table(src, name: str, protocol_name: str, *, limit: int = 30) -> str:
+    """A protocol's table: every model at its best run, evaluated the same way; the runs that
+    changed it (or ran another definition or code) listed apart."""
+    page = src.project(name)
+    if page is None:
+        raise InfoError(f"no project {name!r}")
+    declared = (page["project"].get("protocols") or {}).get(protocol_name)
+    known = sorted(page["project"].get("protocols") or {})
+    if declared is None:
+        raise InfoError(f"no protocol {protocol_name!r} in {name}; declared: {known or 'none'}")
+    used = [(run, step) for run in sorted(page["runs"], key=lambda r: r.get("ended") or 0, reverse=True)
+            for step in run.get("steps") or [] if (step.get("protocol") or {}).get("name") == protocol_name]
+    head = (f"PROTOCOL {protocol_name} [{declared['kind']}] {declared['function']}("
+            + ", ".join(f"{k}={json.dumps(v)}" for k, v in (declared.get("args") or {}).items()) + ")"
+            + (f" — {declared['description']}" if declared.get("description") else ""))
+    if not used:
+        return head + "\n  no run used it yet: e.step(projects.protocol(\"" + protocol_name + "\"), model)"
+    reference = next(((r, s) for r, s in used if not s["protocol"].get("changed")), used[0])
+
+    def reason(step):
+        if step["protocol"].get("changed"):
+            return "changed " + ", ".join(step["protocol"]["changed"])
+        if step["protocol"].get("hash") != reference[1]["protocol"].get("hash"):
+            return "another definition of the protocol"
+        if step.get("code") and reference[1].get("code") and step["code"] != reference[1]["code"]:
+            return "another version of its code"
+        return None
+    comparable = [(r, s) for r, s in used if not reason(s)]
+    apart = [(r, s) for r, s in used if reason(s)]
+    if declared["kind"] != "evaluation":
+        lines = [head, f"  {len({r['experience'] for r, _ in used})} runs used it · "
+                       f"{len({s.get('code') for _, s in used if s.get('code')}) or 1} code versions"]
+        lines += [f"  apart: {r['experience']} — {reason(s)}" for r, s in apart[:10]]
+        return "\n".join(lines)
+    metrics_wanted = declared.get("metrics") or []
+    benches_wanted = declared.get("benchmarks") or []
+
+    def table_scores(run, step):
+        out = {}
+        for key, number in (run.get("results") or {}).items():
+            if not key.startswith(f"{step['name']}.") or not isinstance(number, (int, float)):
+                continue
+            where = bench_of(run, key)
+            if where and (not benches_wanted or any(fnmatch.fnmatch(where[0], g) for g in benches_wanted)) \
+                    and (not metrics_wanted or where[1] in metrics_wanted):
+                out[where] = number
+        return out
+    count: dict = {}
+    for run, step in comparable:
+        for key in table_scores(run, step):
+            count[key] = count.get(key, 0) + 1
+    from .projects import MEASURE
+
+    metrics = [m for m in metrics_wanted if any(k[1] == m for k in count)] or \
+        sorted({k[1] for k in count}, key=lambda m: (not MEASURE.search(m), m.lower()))[:2]
+    main = metrics[0] if metrics else None
+    benches = sorted({k[0] for k in count}, key=lambda b: (-sum(n for k, n in count.items() if k[0] == b), b))
+    lower = lower_is_better(main) if main else False
+
+    def average(values):
+        xs = [values[(b, main)] for b in benches if (b, main) in values]
+        return sum(xs) / len(xs) if xs else None
+    best: dict = {}
+    for run, step in comparable:
+        values = table_scores(run, step)
+        avg = average(values)
+        kept = best.get(run["experience"])
+        if kept is None or (avg is not None and (kept[2] is None or (avg < kept[2] if lower else avg > kept[2]))):
+            best[run["experience"]] = (run, values, avg)
+    rows = sorted(best.values(), key=lambda x: (x[2] is None, (x[2] if lower else -x[2]) if x[2] is not None else 0))
+    columns = [(b, m) for b in benches for m in metrics if (b, m) in count]
+    tops = {c: sorted({v[c] for _, v, _ in rows if c in v}, reverse=not lower_is_better(c[1]))[:2] for c in columns}
+    avgs = sorted({a for _, _, a in rows if a is not None}, reverse=not lower)[:2]
+
+    def mark(value, top):
+        return "-" if value is None else ("*" if top and value == top[0] else "_" if len(top) > 1 and value == top[1] else "") + num(value)
+    lines = [head, f"  {len(rows)} models at their best run · {len(benches)} benchmarks · average of {main} "
+                   f"({'lower' if lower else 'higher'} is better) · *best · _second"]
+    lines.append("  model | method | avg | covers | " + " | ".join(f"{b}.{m}" for b, m in columns[:12])
+                 + (f" | +{len(columns) - 12} columns" if len(columns) > 12 else ""))
+    for run, values, avg in rows[:limit]:
+        covered = sum(1 for b in benches if (b, main) in values)
+        lines.append(f"  {run['experience']} | {run.get('method') or '-'} | {mark(avg, avgs)} | {covered}/{len(benches)} | "
+                     + " | ".join(mark(values.get(c), tops[c]) for c in columns[:12]))
+    if len(rows) > limit:
+        lines.append(f"  +{len(rows) - limit} more models")
+    if apart:
+        lines.append(f"APART (not comparable, {len(apart)}): " + "; ".join(f"{r['experience']} — {reason(s)}" for r, s in apart[:8]))
+    return "\n".join(lines)
+
+
 def family(experience: str, method: str) -> str:
     """The first part of a name under its method: `wide/v2/w8` → `v2`; a name alone → `·`."""
     short = experience[len(method) + 1:] if experience.startswith(f"{method}/") else experience
     parts = short.split("/")
     return parts[0] if len(parts) > 1 else "·"
+
+
+def pipeline(runs: list[dict], declared: dict, live: list | None = None) -> list[str]:
+    """The project by phase: what each one holds (steps, runs, models, scores, figures)."""
+    from .projects import PHASES, phase_of
+
+    kept = [r for r in runs if not r.get("live")]
+    by_phase: dict = {key: {"steps": set(), "runs": set(), "seconds": 0.0, "functions": set()} for key, _, _ in PHASES}
+    by_phase["other"] = {"steps": set(), "runs": set(), "seconds": 0.0, "functions": set()}
+    models: dict = {}
+    for run in kept:
+        for step in run.get("steps") or []:
+            phase = phase_of(step["name"], step.get("function", ""), declared, step.get("output"),
+                             (step.get("protocol") or {}).get("kind"))
+            entry = by_phase.setdefault(phase, {"steps": set(), "runs": set(), "seconds": 0.0, "functions": set()})
+            entry["steps"].add(step["name"]); entry["runs"].add(run["experience"])
+            entry["functions"].add(step.get("function", "").split(":")[-1])
+            entry["seconds"] += step.get("seconds") or 0
+            for tree in (step.get("architecture") or {}).values():
+                models[tree.get("class", "").split(".")[-1]] = max(models.get(tree.get("class", "").split(".")[-1], 0), tree.get("params", 0))
+    datasets = sorted(set(declared.get("datasets") or []) | {d.split("[")[0] for r in kept for s in r.get("steps") or [] for d in s.get("inputs") or []})
+    benches = {b for r in kept for (b, _) in scores(r)}
+    running = [e for e in (live or []) if e.get("status") == "running"]
+    lines = ["PIPELINE (phase: what it holds; `useml project phase <phase> <glob>` moves steps)"]
+    for key, title, _ in PHASES:
+        entry = by_phase[key]
+        detail = []
+        if key == "datasets":
+            detail.append(f"{len(datasets)} datasets" + (f" ({', '.join(datasets[:6])}{'…' if len(datasets) > 6 else ''})" if datasets else ""))
+            detail.append(f"{len(benches)} benchmarks")
+        if key == "modeling" and models:
+            detail.append("models: " + ", ".join(f"{c} {_params(n)}" for c, n in sorted(models.items(), key=lambda m: -m[1])[:4]))
+        if key == "training" and running:
+            detail.append(f"{len(running)} running")
+        if entry["runs"]:
+            detail.append(f"{len(entry['runs'])} runs · steps {', '.join(sorted(entry['steps'])[:5])}"
+                          + (f" · {entry['seconds'] / 3600:.1f} h of compute" if entry["seconds"] >= 360 else ""))
+        lines.append(f"  {title}: " + (" · ".join(detail) if detail else "nothing yet"))
+    if by_phase["other"]["runs"]:
+        lines.append(f"  (unclassified steps: {', '.join(sorted(by_phase['other']['steps'])[:6])} — useml project phase <phase> <step>)")
+    return lines
 
 
 def project(src, name: str, *, method: str | None = None, result: str | None = None,
@@ -796,6 +1142,7 @@ def project(src, name: str, *, method: str | None = None, result: str | None = N
             distinct = families[chosen]
             kept = [r for r in kept if family(r["experience"], method) == chosen]
     if not method:
+        lines += pipeline(distinct, declared, page.get("live"))
         recent = sorted(distinct, key=lambda r: r.get("ended") or 0, reverse=True)[:8]
         lines.append(f"LATEST RUNS ({len(distinct)} distinct)")
         for run in recent:

@@ -120,8 +120,8 @@ def test_share_restricts_what_is_sent(experiences, tmp_path):
 def test_redact_and_unknown_groups(experiences, tmp_path):
     machine_config(tmp_path, '[monitor]\nredact = ["final"]\n')
     assert "final" not in json.dumps(monitor.snapshot())
-    machine_config(tmp_path, '[monitor]\nshare = ["status", "code"]\n')
-    with pytest.raises(ValueError, match="unknown groups \\['code'\\]"):
+    machine_config(tmp_path, '[monitor]\nshare = ["status", "env"]\n')
+    with pytest.raises(ValueError, match="unknown groups \\['env'\\]"):
         monitor.snapshot()
 
 

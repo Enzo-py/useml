@@ -23,7 +23,19 @@ useml docs exp          # print one guide: quickstart, adopt, paths-and-hub, sto
 0. A project's methods, datasets and focus live in `[project]` of useml.toml
    (`useml docs projects`): start it with `useml project init` (show its proposal before
    `--yes`), change it with `useml project method add|set|rm`, `focus`, `dataset add|rm`
-   rather than by rewriting the file; declare experiences with `method=` so their runs are grouped,
+   rather than by rewriting the file; when a step lands in the wrong phase (datasets,
+   processing, modeling, training, evaluation, custom), `useml project phase <phase> <glob>`; evaluate models
+   through a declared protocol (`useml project protocol add <name> -f module:function -a k=v`,
+   then `e.step(projects.protocol("<name>"), model)`; never change its fixed arguments in a
+   run meant for the table) and read the comparison with `useml info protocol <project> <name>`; declare the parts of a
+   method with `@useml.block("name")` on their classes or functions (useml then records
+   their flow, the types of their inputs and outputs, their `__init__` settings as factors,
+   and their code version; give each a one-line docstring or `doc=`, and type hints on the
+   followed methods; do not
+   decorate every layer, only the parts worth reasoning about); `useml info code <project>
+   <block>` (and `--against <hash>`) gives a block's source and what changed (only if the
+   user turned on `useml monitor code on`; never turn it on yourself: it sends code to
+   their private Hugging Face dataset); declare experiences with `method=` so their runs are grouped,
    and keep step arguments plain (named values, configs with overrides): they become the
    factors of the ablation map.
 1. `useml check` — see what is set up and what is broken; each problem comes with the

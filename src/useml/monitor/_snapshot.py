@@ -420,17 +420,26 @@ def masker(config: dict, roots: list[Path]) -> Masker:
 
 
 MAX_RECORDS_PER_PUSH = 10
+MAX_CODE_PER_PUSH = 2 * 1024 * 1024        # bytes of block sources in one push
 
 
 def pending_records(config: dict, sent: set) -> list[dict]:
     """Records of ended runs of a project not sent yet (at most MAX_RECORDS_PER_PUSH),
     masked like the snapshot. Empty unless the group "projects" is shared."""
+    return pending(config, sent)[0]
+
+
+def pending(config: dict, sent: set) -> tuple[list[dict], dict]:
+    """(records, {hash: block source}): the records of `pending_records`, and with the
+    group "code", the sources of their blocks (each hash once; the dashboard writes only
+    the ones it does not have)."""
     from .. import projects
+    from ..exp._blocks import sources
 
     if "projects" not in config["share"]:
-        return []
+        return [], {}
     roots = experience_roots(config)
-    out = []
+    out, code, size = [], {}, 0
     for experience, project in _reported(config, roots):
         if project is None or experience.status not in projects.ENDED:
             continue
@@ -438,6 +447,16 @@ def pending_records(config: dict, sent: set) -> list[dict]:
             continue
         out.append(projects.record(experience, project,
                                    machine=config.get("label") or config["machine"]))
+        if "code" in config["share"]:
+            for step in experience.steps():
+                if step.get("done"):
+                    for digest, block in sources(experience.path(step["name"])).items():
+                        if digest not in code and size + len(block.get("source", "")) <= MAX_CODE_PER_PUSH:
+                            code[digest] = block
+                            size += len(block.get("source", ""))
         if len(out) >= MAX_RECORDS_PER_PUSH:
             break
-    return masker(config, roots).apply(out) if out else []
+    if not out:
+        return [], {}
+    hide = masker(config, roots)
+    return hide.apply(out), hide.apply(code)
