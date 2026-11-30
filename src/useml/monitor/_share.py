@@ -58,8 +58,12 @@ GROUPS = {
     "code": "OFF BY DEFAULT. The source of the blocks declared with @useml.block (300 lines "
             "at most each), sent once per version, kept in the private dataset; the "
             "dashboard shows it when a block is opened",
+    "examples": "OFF BY DEFAULT. A few real records of each dataset of a project, as its "
+                "driver's card shows them (image thumbnails, texts cut short, shapes of "
+                "arrays), sent once each, kept in the private dataset; the dashboard shows "
+                "them on the dataset's card",
 }
-OPT_IN = ("code",)
+OPT_IN = ("code", "examples")
 DEFAULT_SHARE = [group for group in GROUPS if group not in OPT_IN]
 
 

@@ -52,7 +52,8 @@ def ls(*, measure: bool = True) -> list[dict]:
         size = sum(path.stat().st_size for path in instance.root.rglob("*") if path.is_file()) \
             if measure and instance.root.exists() else None
         prepared = index.exists()
-        out.append({"name": name, "title": cls.card.title if cls.card else name,
+        card = instance.card if isinstance(instance.card, Card) else None
+        out.append({"name": name, "title": card.title if card and card.title else name,
                     "prepared": prepared,
                     "current": prepared and index.meta.get("fingerprint") == instance.index_fingerprint(),
                     "records": index.meta["count"] if prepared else None,

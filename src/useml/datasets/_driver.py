@@ -59,13 +59,28 @@ class ManualDownloadRequired(DatasetError):
 
 @dataclass(frozen=True)
 class Card:
-    """The human description of a dataset: what it is, what each field means."""
-    title: str
+    """The human description of a dataset: what it is, what each field means, and a few
+    real records. Read it with `datasets.load(name).card` (or `driver(name).full_card()`);
+    the dashboard shows it (see `useml docs datasets`, "Cards").
+
+        card = ds.Card(title="Captions", summary="Photos of everyday scenes, 5 captions each.",
+                       kind="image", use="training",
+                       fields={"image": "the photo", "captions": "5 sentences written by people"})
+
+    `examples`: records to show (dicts like the dataset's). Left empty, the card shows the
+    first record of each split of the prepared dataset — or override the driver's
+    `examples()` to choose them. `kind`: image, text, audio, video, graph, molecule,
+    protein, table, time-series, synthetic. `use`: training, evaluation, both."""
+    title: str = ""
     summary: str = ""
     fields: dict = field(default_factory=dict)
     url: str = ""
     license: str = ""
     citation: str = ""
+    kind: str = ""
+    use: str = ""
+    size: str = ""
+    examples: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -119,6 +134,51 @@ class Driver:
 
     def __init__(self, root) -> None:
         self.root = Path(root)
+
+    # ── its card ─────────────────────────────────────────────────────────────
+
+    EXAMPLES = 3               # records a card shows when the driver chooses none
+
+    def examples(self) -> list:
+        """The records the card shows: the card's own `examples`, else the first record of
+        each split of the prepared dataset (nothing is downloaded or prepared for this).
+        Override it to choose them."""
+        from ._dataset import Dataset
+        from ._index import Index
+
+        index = Index(self.root)
+        if not index.exists():
+            return []
+        dataset = Dataset(self, index)
+        splits = index.meta.get("splits") or {}
+        chosen = []
+        for name in list(splits)[: self.EXAMPLES]:
+            positions = index.split(name)
+            if len(positions):
+                chosen.append(int(positions[0]))
+        for position in range(min(self.EXAMPLES, len(index))):
+            if len(chosen) >= self.EXAMPLES:
+                break
+            if position not in chosen:
+                chosen.append(position)
+        return [dataset.record(p) for p in chosen[: self.EXAMPLES]]
+
+    def full_card(self) -> Card:
+        """The driver's `card` (an attribute or a property), completed: its title (the
+        name), its size (the records and splits of the prepared dataset) and its examples."""
+        import dataclasses
+
+        from ._index import Index
+
+        base = self.card if isinstance(self.card, Card) else Card()
+        size = base.size
+        index = Index(self.root)
+        if not size and index.exists():
+            splits = index.meta.get("splits") or {}
+            size = f"{len(index):,} records" + (
+                " (" + ", ".join(f"{k} {v:,}" for k, v in splits.items()) + ")" if splits else "")
+        examples = tuple(base.examples) or tuple(self.examples())
+        return dataclasses.replace(base, title=base.title or self.name, size=size, examples=examples)
 
     # ── state ────────────────────────────────────────────────────────────────
 
@@ -332,15 +392,15 @@ def register(cls):
     return cls
 
 
-def _project_settings() -> tuple:
+def _project_settings(start=None) -> tuple:
     from .._project import section
 
-    return section("datasets")
+    return section("datasets", start)
 
 
-def discover() -> dict:
+def discover(start=None) -> dict:
     """Import the project's driver packages (`[tool.useml.datasets] packages`), once."""
-    folder, settings = _project_settings()
+    folder, settings = _project_settings(start)
     if settings:
         for entry in settings.get("pythonpath", []):
             path = str((folder / entry).resolve())
@@ -351,7 +411,7 @@ def discover() -> dict:
     return _REGISTRY
 
 
-def root() -> Path:
+def root(start=None) -> Path:
     """`$USEML_DATASETS_ROOT`, else the project's `[datasets] root`, else the machine's
     `[datasets] root`, else `<home>/datasets`."""
     from .. import paths
@@ -359,7 +419,7 @@ def root() -> Path:
     explicit = os.environ.get("USEML_DATASETS_ROOT", "").strip()
     if explicit:
         return Path(explicit).expanduser()
-    folder, settings = _project_settings()
+    folder, settings = _project_settings(start)
     if settings and settings.get("root"):
         return (folder / settings["root"]).resolve()
     configured = paths.config().get("datasets", {}).get("root")
@@ -368,9 +428,9 @@ def root() -> Path:
     return paths.home() / "datasets"
 
 
-def driver(name: str) -> Driver:
+def driver(name: str, start=None) -> Driver:
     if name not in _REGISTRY:
-        discover()
+        discover(start)
     if name not in _REGISTRY:
         import difflib
 
@@ -379,7 +439,7 @@ def driver(name: str) -> Driver:
         raise KeyError(f"no dataset driver {name!r}.{hint} Registered: "
                        f"{', '.join(sorted(_REGISTRY)) or 'none'} (drivers are found in "
                        f"[tool.useml.datasets] packages)")
-    return _REGISTRY[name](root() / name)
+    return _REGISTRY[name](root(start) / name)
 
 
 def prepare(name: str, *, force: bool = False) -> dict:

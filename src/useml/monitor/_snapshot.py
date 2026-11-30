@@ -378,7 +378,62 @@ def _reported(config: dict, roots: list[Path]):
 
 
 def _public(project: dict) -> dict:
-    return {key: value for key, value in project.items() if key != "folder"}
+    """The declaration as the dashboard gets it: without its folder, with the cards of its
+    datasets read from their drivers (`.useml/cards.json`, see datasets._cards) under the
+    cards written in `[project.cards]`, and the hashes of their examples (not the examples)."""
+    from ..datasets._cards import read
+
+    out = {key: value for key, value in project.items() if key != "folder"}
+    found = read(project["folder"]) if project.get("folder") else {}
+    if found:
+        cards = {}
+        for name, entry in found.items():
+            if not isinstance(entry, dict) or "card" not in entry:
+                continue
+            card = dict(entry["card"])
+            hashes = [e["hash"] for e in entry.get("examples") or [] if isinstance(e, dict) and e.get("hash")]
+            if hashes:
+                card["examples"] = hashes
+            cards[name] = card
+        for name, written in (project.get("cards") or {}).items():
+            cards[name] = {**cards.get(name, {}), **written}      # what is written wins
+        out["cards"] = cards
+    return out
+
+
+MAX_EXAMPLES_PER_PUSH = 2 * 1024 * 1024    # bytes of example previews in one push
+
+
+def pending_examples(config: dict, sent: set) -> dict:
+    """{hash: preview} of the projects' dataset examples not sent yet — only with the group
+    "examples". Texts are masked like the rest; images are not text and are left whole."""
+    from .. import projects
+    from ..datasets._cards import read
+
+    if "examples" not in config["share"] or "projects" not in config["share"]:
+        return {}
+    roots = experience_roots(config)
+    hide = masker(config, roots)
+    out, size = {}, 0
+    folders = {p["folder"] for p in _projects_by_root(roots).values() if p and p.get("folder")}
+    for folder in sorted(folders):
+        for entry in read(folder).values():
+            for example in (entry.get("examples") or []) if isinstance(entry, dict) else []:
+                digest = example.get("hash")
+                if not digest or digest in sent or digest in out:
+                    continue
+                fields = []
+                for field in (example.get("preview") or {}).get("fields", []):
+                    data = field.get("data")
+                    masked = hide.apply({k: v for k, v in field.items() if k != "data"})
+                    fields.append({**masked, **({"data": data} if data else {})})
+                shown = {"fields": fields}
+                weight = len(json.dumps(shown))
+                if size + weight > MAX_EXAMPLES_PER_PUSH:
+                    return out
+                out[digest] = shown
+                size += weight
+    return out
 
 
 def snapshot(*, full: bool = True, config: dict | None = None) -> dict:

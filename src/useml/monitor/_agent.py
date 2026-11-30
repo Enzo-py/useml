@@ -30,7 +30,7 @@ import urllib.request
 from pathlib import Path
 
 from ._share import settings as load_settings
-from ._snapshot import experience_roots, pending, snapshot
+from ._snapshot import experience_roots, pending, pending_examples, snapshot
 
 MIN_INTERVAL = 10.0
 
@@ -87,6 +87,7 @@ class Agent:
         self.last_change = None
         self.running = True
         self.sent = self._load_sent()          # ids of run records the dashboard has kept
+        self.examples_sent: set = set()        # hashes of dataset examples sent by this agent
         self.history_retry = 0.0               # when to offer records again to a dashboard
                                                # that keeps no history
 
@@ -118,9 +119,17 @@ class Agent:
             payload["records"] = records
         if code:
             payload["code"] = code
+        examples = {}
+        try:
+            examples = pending_examples(self.config, self.examples_sent)
+        except Exception as error:                           # noqa: BLE001 - never block a push
+            _log(f"cannot read the dataset examples: {error}")
+        if examples:
+            payload["examples"] = examples
         answer = self._request("POST", "/agent/push", json.dumps(payload, default=str).encode(),
                                timeout=120 if records else 60)
         self.last_push = time.time()
+        self.examples_sent |= set(examples)                # each example once per agent run
         if records:
             stored = set(answer.get("stored") or [])
             if stored:

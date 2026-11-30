@@ -245,8 +245,9 @@ Every finished run is recorded with its factors (arguments, configs and override
 datasets) and its results; of its code, only fingerprints (hashes). `useml project export`
 writes them as Markdown; the dashboard keeps them in a private dataset and shows, per
 method, the code versions, an ablation map, correlations between factors and results,
-curves side by side, and the model's layers. Each dataset and benchmark can carry a
-card (what it holds, its use, an example: `useml project card`), shown in color. Declare the parts of a method with
+curves side by side, and the model's layers. Each dataset carries a card in its
+driver (`ds.load(name).card`: what it holds, its use, a few real records), and each
+benchmark a card by command (`useml project card`), shown in color. Declare the parts of a method with
 `@useml.block` (an encoder, a ranker…): the dashboard draws how values flow between them,
 their settings and their code versions. A machine can also send their source
 (`useml monitor code on`, off by default) to read their logic and what changed between

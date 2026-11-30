@@ -44,6 +44,7 @@ class Captions(ds.Driver):
         title="Captions",
         summary="photos with one caption each",
         fields={"text": "the caption", "image": "the photo", "label": "category 0-9"},
+        kind="image", use="training",
         url="https://example.org/captions", license="CC BY 4.0")
     sources = [ds.Source("https://example.org/captions.zip", extract=True)]
     files = [ds.Files("annotations.csv",
@@ -139,6 +140,45 @@ that a hash would break.
 ### Dependencies
 
 `depends = ("other",)` prepares `other` first, for a dataset that reuses its files.
+
+## The card: what the dataset is, with real records
+
+The driver's `card` says what the dataset is. Read it in code:
+
+```python
+card = ds.load("captions").card
+card.title, card.summary, card.fields    # what you wrote
+card.size                                # "12,000 records (train 9,600, val 1,200, test 1,200)"
+card.examples                            # a few real records: the first of each split
+```
+
+`card` is an attribute (`card = ds.Card(...)`) or a property computed by the driver.
+`ds.load(name).card` completes it: the title (the name, by default), the size (counted on
+the prepared dataset) and `examples`, a few real records. To choose them, give
+`examples=(…)` in the card or override `examples()` in the driver:
+
+```python
+    def examples(self):
+        dataset = ds.load(self.name, prepare_first=False)
+        return [dataset[i] for i in (0, 41, 512)]    # a typical one, a hard one, a rare one
+```
+
+`kind` (image, text, audio, video, graph, molecule, protein, table, time-series,
+synthetic) sets its color on the dashboard; `use` is training, evaluation or both.
+
+**On the dashboard**, the card of each dataset of the project shows its title,
+description, use, size, the meaning of its fields and its real records: an image as a
+thumbnail, a text cut short, a list with its first items, an array as its type and
+shape. The project's environment writes them (the dashboard's agent often runs in its
+own environment, where your drivers cannot be imported):
+
+```bash
+useml project cards              # in the project's environment; experiences refresh it after
+```
+
+The text of the cards goes to your private dashboard with the project. The real records
+are data: they stay on the machine unless it is turned on there,
+`useml monitor examples on` (see [monitor.md](monitor.md)).
 
 ## Preparation, and when it runs again
 

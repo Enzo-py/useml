@@ -496,6 +496,29 @@ def _project(args) -> int:
     from . import projects
     from ._settings import SettingsError
 
+    if args.project_command == "cards":
+        from .datasets._cards import collect, write
+
+        path = write()
+        if path is None:
+            print("no [project] here", file=sys.stderr)
+            return 2
+        import json as _json
+
+        found = _json.loads(path.read_text())["cards"]
+        if not found:
+            print("no dataset driver found for this project: declare drivers with @datasets.register "
+                  "and list their packages in [tool.useml.datasets] packages (useml docs datasets)")
+        for name, entry in found.items():
+            if "error" in entry:
+                print(f"  {name}: {entry['error']}")
+                continue
+            card = entry["card"]
+            print(f"  {name}: {card.get('title', name)} · {len(entry.get('examples') or [])} examples"
+                  + ("" if card.get("description") else " · no description (Card(summary=…))"))
+        print(f"written: {path} (the agent sends the cards; the examples only with "
+              f"`useml monitor examples on`)")
+        return 0
     if args.project_command in ("init", "describe", "focus", "method", "dataset", "phase", "protocol",
                                 "card", "not-bench"):
         try:
@@ -559,29 +582,41 @@ def _monitor(args) -> int:
                 print(f"  {number}. {line}")
         print("next: useml monitor start   (on each machine that should report)")
         return 0
-    if command == "code":
+    if command in ("code", "examples"):
         from . import _settings
         from .monitor._share import DEFAULT_SHARE, settings as share_settings
 
+        group = command
         share = share_settings()["share"]
         if args.state == "status":
-            print("on: the source of the declared blocks (@useml.block) is sent, once per version"
-                  if "code" in share else "off: only the hash of each block's source is sent "
-                  "(useml monitor code on)")
+            if group == "code":
+                print("on: the source of the declared blocks (@useml.block) is sent, once per version"
+                      if "code" in share else "off: only the hash of each block's source is sent "
+                      "(useml monitor code on)")
+            else:
+                print("on: a few real records of each dataset (thumbnails, short texts) are sent, once each"
+                      if "examples" in share else "off: the cards of the datasets are sent, not their "
+                      "records (useml monitor examples on)")
             return 0
         explicit = _settings.get("monitor.share")
         current = list(explicit) if explicit is not None else list(DEFAULT_SHARE)
         if args.state == "on":
-            if "code" not in current:
-                current.append("code")
+            if group not in current:
+                current.append(group)
         else:
-            current = [group for group in current if group != "code"]
+            current = [g for g in current if g != group]
         path = _settings.edit("monitor.share", current)
-        print(f"code {args.state} in {path} ([monitor] share)")
-        if args.state == "on":
-            print("the sources of your model's classes (not torch's) go to your private dataset "
-                  "on Hugging Face, once per version, with the next finished runs")
+        print(f"{group} {args.state} in {path} ([monitor] share)")
+        if args.state == "on" and group == "code":
+            print("the sources of your declared blocks go to your private dataset on Hugging "
+                  "Face, once per version, with the next finished runs")
             print("for runs already sent: useml monitor resend")
+        if args.state == "on" and group == "examples":
+            print("a few records of each dataset (as `useml project cards` shows them) go to "
+                  "your private dataset on Hugging Face, once each")
+            print("they are written by the project's environment: run `useml project cards` "
+                  "there once (experiences refresh them after)")
+        if args.state == "on":
             print("restart the agent to apply: useml monitor stop && useml monitor start")
         return 0
     if command == "resend":
@@ -861,6 +896,9 @@ def build_parser() -> argparse.ArgumentParser:
     for field_name in CARD_FIELDS:
         card_parser.add_argument(f"--{field_name}", help=card_help.get(field_name, "\"\" removes it"))
     card_parser.add_argument("--rm", action="store_true", help="remove the card")
+    project_commands.add_parser(
+        "cards", help="read the cards of the datasets from their drivers (with a few real "
+                      "records), for the dashboard: run it in the project's environment")
     hidden_parser = project_commands.add_parser(
         "not-bench", help="result keys that are not benchmarks (globs: train*, splits)")
     hidden_parser.add_argument("action", choices=["add", "rm"])
@@ -930,6 +968,9 @@ def build_parser() -> argparse.ArgumentParser:
     code_parser = monitor_commands.add_parser(
         "code", help="send the source of the blocks declared with @useml.block (off by default)")
     code_parser.add_argument("state", choices=["on", "off", "status"])
+    examples_parser = monitor_commands.add_parser(
+        "examples", help="send a few real records of each dataset, for its card (off by default)")
+    examples_parser.add_argument("state", choices=["on", "off", "status"])
 
     config_parser = commands.add_parser("config", help="YAML configs")
     config_commands = config_parser.add_subparsers(dest="config_command", required=True)

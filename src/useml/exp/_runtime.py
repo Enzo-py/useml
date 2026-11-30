@@ -295,6 +295,10 @@ def execute(folder) -> None:
                                                              error.__traceback__))[-6000:])
         raise
     write_state(folder, status=DONE, finished=time.time(), step=None, steps_done=done_steps)
+    from ..datasets._cards import refresh
+
+    refresh(folder)                       # the cards of the project's datasets, if old
+    refresh(Path.cwd())                   # (experiences may live outside the project)
     print(f"[experience] finished: {len(done_steps)} step(s)", flush=True)
 
 

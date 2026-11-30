@@ -143,7 +143,9 @@ class Local:
             return None
         live = [{**e, "machine": self.alias, "machine_label": None, "polled_age": 0}
                 for e in self._light()["experiences"] if e.get("project") == name]
-        public = {k: v for k, v in declared.items() if k != "folder"}
+        from .monitor._snapshot import _public
+
+        public = _public(declared)                       # with the cards of its drivers
         return {"project": public, "runs": self._records(), "live": live, "history": None}
 
     def experience(self, machine: str, name: str) -> dict | None:
@@ -569,6 +571,10 @@ def card_lines(card: dict, indent: str = "  ") -> list[str]:
     for key, label in (("description", ""), ("task", "task: "), ("example", "e.g. "), ("url", "")):
         if card.get(key):
             lines.append(f"{indent}{label}{card[key]}")
+    if card.get("fields"):
+        lines.append(f"{indent}fields: " + "; ".join(f"{k} = {v}" for k, v in card["fields"].items())[:400])
+    if card.get("examples"):
+        lines.append(f"{indent}{len(card['examples'])} real records on the dashboard (from its driver)")
     return lines
 
 

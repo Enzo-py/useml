@@ -90,8 +90,15 @@ versions).
 ## Cards: what a dataset or a benchmark is
 
 A name such as `cifar10-c` says little to whoever opens the dashboard. A **card** says
-what it is: what the data holds, what it is used for, and one example. Write one per
-dataset and per benchmark:
+what it is: what the data holds, what it is used for, and examples.
+
+**A dataset with a driver** (`useml.datasets`) has its card in its code: the driver's
+`ds.Card`, read with `ds.load(name).card`, with a few real records (see "The card" in
+[datasets.md](datasets.md)). `useml project cards`, run in the project's environment,
+gives these cards to the dashboard; nothing else to write.
+
+**A benchmark, or a dataset without a driver**, gets a card written with a command (or by
+hand in `useml.toml`); a field written there also wins over the driver's:
 
 ```bash
 useml project card cifar10 --title "CIFAR-10" --kind image --use both --size "60k photos" --description "Small photos (32×32) of 10 classes: plane, car, bird, cat…" --example "a 32×32 photo of a cat → label cat"
@@ -121,14 +128,16 @@ It goes to `[project.cards."<name>"]` of `useml.toml` (written by hand just as w
 | `dataset` | a benchmark: the dataset it is measured on | `cifar10-c` |
 | `url`, `license` | its page, its licence | |
 
-A benchmark's name is the one the dashboard shows (`useml info project <p>
+Its `example` is a sentence; real records come from a driver. A benchmark's name is the
+one the dashboard shows (`useml info project <p>
 --benchmarks`). Without `dataset`, a benchmark borrows the dataset its name starts with
 (`cifar10-c.accuracy` → `cifar10-c`). `` `text` `` in a card is shown as code. A card
 travels with the project's declaration (group `projects`): write in it only what may sit
 in your private dashboard; no data leaves the machine with it, except the image link.
 
 On the dashboard, each dataset is a card colored by its kind, with its use, its
-description, its example and the benchmarks measured on it (with their best score); a
+description, its real records (a thumbnail, its texts…; ‹ › for the next one), the
+meaning of its fields and the benchmarks measured on it (with their best score); a
 benchmark tile shows its task and its dataset; a benchmark's sheet opens on its card and
 the card of its dataset. A dataset with no card says how to write one.
 

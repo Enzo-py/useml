@@ -85,6 +85,9 @@ _history = {"where": ("dataset" if HISTORY_REPO and HISTORY_TOKEN else
 _history_lock = threading.Lock()
 _code_known: set = set()    # hashes of the block sources in the history (listed, not read)
 _code_cache: dict = {}      # hash -> block source, the ones read or received lately
+_example_known: set = set() # hashes of the dataset examples in the history (listed, not read)
+_example_cache: dict = {}   # hash -> example preview, the ones read or received lately
+MAX_EXAMPLE_BYTES = 200 * 1024
 
 
 def _event(table: dict, alias: str) -> asyncio.Event:
@@ -165,6 +168,7 @@ def _load_history() -> None:
             if _history["where"] == "folder":
                 _read_folder(Path(HISTORY_DIR))
                 _code_known.update(p.stem for p in Path(HISTORY_DIR).glob("code/*.json"))
+                _example_known.update(p.stem for p in Path(HISTORY_DIR).glob("examples/*.json"))
             else:
                 from huggingface_hub import snapshot_download
 
@@ -175,8 +179,10 @@ def _load_history() -> None:
                 from huggingface_hub import HfApi
 
                 # The sources are only listed (one call): each is read when a block is opened.
-                _code_known.update(Path(f).stem for f in HfApi(token=HISTORY_TOKEN).list_repo_files(
-                    HISTORY_REPO, repo_type="dataset") if f.startswith("code/") and f.endswith(".json"))
+                listed = HfApi(token=HISTORY_TOKEN).list_repo_files(HISTORY_REPO, repo_type="dataset")
+                _code_known.update(Path(f).stem for f in listed if f.startswith("code/") and f.endswith(".json"))
+                _example_known.update(Path(f).stem for f in listed
+                                      if f.startswith("examples/") and f.endswith(".json"))
             _history["loaded"], _history["error"] = True, None
         except Exception as error:                               # noqa: BLE001
             _history["error"] = f"cannot read the history: {error}"
@@ -222,7 +228,24 @@ def _valid_block(digest, block) -> bool:
         and isinstance(block.get("source"), str) and len(block["source"]) <= MAX_BLOCK_SOURCE
 
 
-async def _keep(records: list, declarations: list, code: dict | None = None) -> list:
+def _remember_example(digest: str, example: dict) -> None:
+    _example_cache[digest] = example
+    while len(_example_cache) > MAX_CODE_CACHE:
+        _example_cache.pop(next(iter(_example_cache)))
+
+
+def _valid_example(digest, example) -> bool:
+    if not (isinstance(digest, str) and CODE_HASH.fullmatch(digest) and isinstance(example, dict)
+            and isinstance(example.get("fields"), list)):
+        return False
+    try:
+        return len(json.dumps(example)) <= MAX_EXAMPLE_BYTES
+    except (TypeError, ValueError):
+        return False
+
+
+async def _keep(records: list, declarations: list, code: dict | None = None,
+                examples: dict | None = None) -> list:
     """Store new records (and changed declarations, and block sources it does not have:
     each version of a block is written once); return the ids now kept."""
     if _history["where"] and not _history["loaded"]:
@@ -236,6 +259,13 @@ async def _keep(records: list, declarations: list, code: dict | None = None) -> 
         if digest not in _code_known:
             files[f"code/{digest}.json"] = block
         _remember_code(digest, block)
+    for digest, example in (examples or {}).items():
+        if not _valid_example(digest, example):
+            continue
+        example = {"fields": example["fields"]}
+        if digest not in _example_known:
+            files[f"examples/{digest}.json"] = example
+        _remember_example(digest, example)
     for declaration in declarations:
         if isinstance(declaration, dict) and isinstance(declaration.get("name"), str):
             if _projects.get(declaration["name"]) != declaration:
@@ -254,6 +284,7 @@ async def _keep(records: list, declarations: list, code: dict | None = None) -> 
     try:
         await asyncio.to_thread(_write_history, files)
         _code_known.update(p[len("code/"):-len(".json")] for p in files if p.startswith("code/"))
+        _example_known.update(p[len("examples/"):-len(".json")] for p in files if p.startswith("examples/"))
         _history["error"] = None
     except Exception as error:                                   # noqa: BLE001
         _history["error"] = f"cannot write the history: {error}"
@@ -395,7 +426,9 @@ async def project(request: Request, name: str):
         raise HTTPException(status_code=404, detail="unknown project")
     return JSONResponse({"project": _projects.get(name) or {"name": name, "methods": {}},
                          "runs": runs, "live": live, "history": _history_status(),
-                         "code": sorted(_code_hashes(runs) & (_code_known | set(_code_cache)))},
+                         "code": sorted(_code_hashes(runs) & (_code_known | set(_code_cache))),
+                         "examples": sorted(_example_hashes(_projects.get(name) or {})
+                                            & (_example_known | set(_example_cache)))},
                         headers={"Cache-Control": "no-store"})
 
 
@@ -408,6 +441,44 @@ def _code_hashes(runs: list) -> set:
                 if isinstance(block, dict) and isinstance(block.get("code"), str):
                     found.add(block["code"])
     return found
+
+
+def _example_hashes(declaration: dict) -> set:
+    """The example hashes the cards of a project name."""
+    return {h for card in (declaration.get("cards") or {}).values() if isinstance(card, dict)
+            for h in card.get("examples") or [] if isinstance(h, str)}
+
+
+def _read_example(digest: str) -> dict | None:
+    if _history["where"] == "folder":
+        path = Path(HISTORY_DIR) / "examples" / f"{digest}.json"
+        return json.loads(path.read_text()) if path.exists() else None
+    if _history["where"] == "dataset" and digest in _example_known:
+        from huggingface_hub import hf_hub_download
+
+        path = hf_hub_download(HISTORY_REPO, f"examples/{digest}.json", repo_type="dataset",
+                               token=HISTORY_TOKEN, local_dir="/tmp/useml-history")
+        return json.loads(Path(path).read_text())
+    return None
+
+
+@app.get("/api/example")
+async def dataset_example(request: Request, hash: str):
+    """One example record of a dataset (its preview), read from the history only when asked."""
+    _require(_browser_allowed(request))
+    if not CODE_HASH.fullmatch(hash or ""):
+        raise HTTPException(status_code=400, detail="bad hash")
+    example = _example_cache.get(hash)
+    if example is None:
+        await _history_ready()
+        try:
+            example = await asyncio.to_thread(_read_example, hash)
+        except Exception:                                        # noqa: BLE001
+            example = None
+        if example is None:
+            raise HTTPException(status_code=404, detail="not shared: useml monitor examples on, on its machine")
+        _remember_example(hash, example)
+    return JSONResponse(example, headers={"Cache-Control": "private, max-age=86400"})
 
 
 def _read_code(digest: str) -> dict | None:
@@ -539,9 +610,10 @@ async def agent_push(request: Request):
     records = body.get("records") or []
     declarations = snapshot.get("projects") or []
     code = body.get("code") if isinstance(body.get("code"), dict) else {}
-    if records or declarations or code:
+    examples = body.get("examples") if isinstance(body.get("examples"), dict) else {}
+    if records or declarations or code or examples:
         stored = await _keep(records if isinstance(records, list) else [],
-                             declarations if isinstance(declarations, list) else [], code)
+                             declarations if isinstance(declarations, list) else [], code, examples)
     return {"ok": True, "history": bool(_history["where"]), "stored": stored}
 
 

@@ -52,7 +52,9 @@ class Dataset(Source):
 
     @property
     def card(self):
-        return self.driver.card
+        """The dataset's card: what it is, what its fields mean, a few real records (see
+        `Card`); the same one the dashboard shows."""
+        return self.driver.full_card()
 
     @property
     def splits(self) -> dict:

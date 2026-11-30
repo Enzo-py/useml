@@ -600,3 +600,68 @@ def test_cards_describe_datasets_and_benchmarks(project, capsys):
     assert "CIFAR-10" in mcp.call("useml_benchmarks", {"project": "robust-vision", "datasets": True, "local": True})
     assert main(["project", "card", "cifar10", "--rm"]) == 0 and "cifar10" not in projects.declared()["cards"]
     assert main(["project", "card", "cifar10", "--rm"]) == 2
+
+
+def test_dataset_cards_come_from_drivers_with_real_examples(project, tmp_path, monkeypatch, capsys):
+    """The card is the driver's (dataset.card in code); the dashboard gets its text, and
+    its real records only with `useml monitor examples on`."""
+    pytest.importorskip("fastapi")
+    Image = pytest.importorskip("PIL.Image")
+    import dataset_drivers as drivers
+    from useml import datasets as ds, info
+    from useml.cli import main
+    from useml.datasets._cards import read
+
+    with open(project / "pyproject.toml", "a") as handle:
+        handle.write('\n[tool.useml.datasets]\npackages = ["dataset_drivers"]\n')
+    (project / "pyproject.toml").write_text((project / "pyproject.toml").read_text()
+                                            .replace('datasets = ["cifar10"]', 'datasets = ["cifar10", "shapes"]'))
+    monkeypatch.setenv("USEML_DATASETS_ROOT", str(tmp_path / "datasets"))
+    drivers.make_shapes(tmp_path / "datasets" / "shapes", 10)
+    Image.new("RGB", (64, 48), "red").save(tmp_path / "datasets" / "shapes" / "images" / "0.png")
+
+    card = ds.load("shapes").card                                    # in code
+    assert card.title == "Shapes" and card.summary == "small synthetic images with a caption"
+    assert card.size == "10 records (train 9, test 1)"
+    assert len(card.examples) == 3 and card.examples[0]["text"].startswith("shape number")
+
+    assert main(["project", "cards"]) == 0
+    assert "shapes: Shapes · 3 examples" in capsys.readouterr().out
+    found = read(project)["shapes"]
+    assert found["card"]["fields"] == {"text": "the caption", "label": "class 0-2"}
+    first = next(e["preview"] for e in found["examples"]
+                 if any(f.get("file") == "0.png" for f in e["preview"]["fields"]))
+    image = first["fields"][0]
+    assert image["kind"] == "image" and image["size"] == [64, 48] and image["data"].startswith("data:image/jpeg;base64,")
+    assert {"name": "text", "kind": "text", "text": "shape number 0", "meaning": "the caption"} in first["fields"]
+
+    text = info.datasets(info.Local(), "robust-vision")
+    assert "  shapes\n    Shapes [10 records (train 9, test 1)]\n    small synthetic images with a caption" in text
+    assert "3 real records on the dashboard (from its driver)" in text
+
+    with exp.experience("wide/w1", detach=False) as e:          # a run, so the agent reports the project
+        e.step(steps.width_model, 1, name="model")
+    module, client, agent, sent = _history_app(tmp_path, monkeypatch)
+    agent.push(full=True)                                           # off by default: the card, not the records
+    declaration = sent[-1]["snapshot"]["projects"][0]
+    hashes = declaration["cards"]["shapes"]["examples"]
+    assert len(hashes) == 3 and declaration["cards"]["shapes"]["title"] == "Shapes"
+    assert "examples" not in sent[-1] and not (tmp_path / "history" / "examples").exists()
+    client.get("/?token=local-secret")
+    assert client.get("/api/project", params={"name": "robust-vision"}).json()["examples"] == []
+    missing = client.get("/api/example", params={"hash": hashes[0]})
+    assert missing.status_code == 404 and "useml monitor examples on" in missing.json()["detail"]
+
+    assert main(["monitor", "examples", "on"]) == 0
+    from useml.monitor._share import settings
+    agent.config = settings()
+    agent.push(full=True)
+    assert sorted(sent[-1]["examples"]) == sorted(hashes)          # each once
+    agent.push(full=True)
+    assert "examples" not in sent[-1]
+    assert sorted(p.stem for p in (tmp_path / "history" / "examples").glob("*.json")) == sorted(hashes)
+    assert sorted(client.get("/api/project", params={"name": "robust-vision"}).json()["examples"]) == sorted(hashes)
+    module._example_cache.clear()
+    shown = client.get("/api/example", params={"hash": hashes[0]}).json()
+    assert shown["fields"] and client.get("/api/example", params={"hash": "../x"}).status_code == 400
+    assert main(["monitor", "examples", "off"]) == 0 and "examples" not in settings()["share"]

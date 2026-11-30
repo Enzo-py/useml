@@ -266,6 +266,23 @@
   .ex-label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--faint); }
   .ex-text { font: 12.5px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
   .dcard-benches { display: grid; gap: 4px; }
+  .dcard-example.real { background: color-mix(in srgb, var(--k) 6%, var(--surface-2)); }
+  .ex-head { display: flex; align-items: center; justify-content: space-between; }
+  .ex-nav button { border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 6px; width: 24px; height: 22px; margin-left: 4px; cursor: pointer; }
+  .exf-grid { display: grid; gap: 8px; }
+  .exf { display: grid; gap: 3px; min-width: 0; }
+  .exf-name { font-size: 11px; font-weight: 650; color: var(--muted); font-family: var(--mono); }
+  .exf-meaning { font-weight: 400; font-family: inherit; color: var(--faint); }
+  .exf-image { margin: 0; }
+  .exf-image img { width: 100%; max-height: 240px; object-fit: contain; border-radius: 6px; background: var(--surface); }
+  .exf-image figcaption { display: flex; justify-content: space-between; gap: 8px; margin-top: 3px; }
+  .exf-list { margin: 0; padding-left: 18px; font-size: 12.5px; line-height: 1.45; }
+  .exf-value code { font-size: 12px; }
+  .ex-text.json { font-size: 11.5px; color: var(--muted); }
+  .dcard-fields summary { font-size: 11.5px; color: var(--muted); cursor: pointer; }
+  .dcard-fields dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; margin: 6px 0 0; font-size: 12px; }
+  .dcard-fields dt { font-family: var(--mono); color: var(--muted); }
+  .dcard-fields dd { margin: 0; }
   .tile { border-top: 3px solid var(--k, var(--line)); }
   .tile-kind { display: flex; gap: 6px; align-items: center; font-size: 11px; font-weight: 600; color: var(--k, var(--muted)); text-transform: uppercase; letter-spacing: .04em; }
   .tile-task { font-size: 12px; color: var(--muted); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
@@ -1668,6 +1685,49 @@ function exampleBox(card) {
     card.image ? el("img", {src: card.image, alt: "an example", loading: "lazy", referrerpolicy: "no-referrer", onerror: (e) => e.target.remove()}) : null,
     card.example ? el("div", {class: "ex-text"}, richText(card.example)) : null);
 }
+const exampleCache = new Map();                   // hash -> promise of {fields}
+function datasetExample(hash) {
+  if (!exampleCache.has(hash)) exampleCache.set(hash, call(`api/example?hash=${hash}`).catch((error) => { exampleCache.delete(hash); throw error; }));
+  return exampleCache.get(hash);
+}
+function exampleField(f) {
+  // One field of a real record: a thumbnail, a text, a list, or a short value.
+  const head = el("div", {class: "exf-name", title: f.meaning || ""}, f.name, f.meaning ? el("span", {class: "exf-meaning"}, ` — ${f.meaning}`) : null);
+  if (f.kind === "image") return el("figure", {class: "exf exf-image"}, el("img", {src: f.data, alt: f.name, loading: "lazy"}),
+    el("figcaption", {}, head, f.size ? el("span", {class: "tiny faint"}, `${f.size[0]}×${f.size[1]}${f.file ? ` · ${f.file}` : ""}`) : null));
+  if (f.kind === "list") return el("div", {class: "exf"}, head, el("ul", {class: "exf-list"}, f.items.map((i) => el("li", {}, i))),
+    f.count > f.items.length ? el("div", {class: "tiny faint"}, `… ${f.count} in all`) : null);
+  if (f.kind === "text") return el("div", {class: "exf"}, head, el("div", {class: `ex-text${f.json ? " json" : ""}`}, f.text));
+  return el("div", {class: "exf exf-value"}, head, el("code", {}, f.text));
+}
+function realExamples(name, card) {
+  // The real records the driver's card shows, read from the dashboard only when drawn.
+  const hashes = card.examples || [];
+  if (!hashes.length) return null;
+  mapState.exampleAt ||= {};
+  const at = (mapState.exampleAt[name] || 0) % hashes.length, hash = hashes[at];
+  const known = new Set(projectPage?.examples || []);
+  const body = el("div", {class: "exf-grid"}, el("span", {class: "tiny faint"}, "reading…"));
+  const step = (d) => (e) => { e.preventDefault(); e.stopPropagation(); mapState.exampleAt[name] = (at + d + hashes.length) % hashes.length; renderProjectsView(); };
+  const box = el("div", {class: "dcard-example real"},
+    el("div", {class: "ex-head"}, el("span", {class: "ex-label"}, `real example${hashes.length > 1 ? ` ${at + 1}/${hashes.length}` : ""}`),
+      hashes.length > 1 ? el("span", {class: "ex-nav"}, el("button", {onclick: step(-1), title: "previous"}, "‹"), el("button", {onclick: step(1), title: "next"}, "›")) : null),
+    body);
+  if (!known.has(hash)) {
+    body.replaceChildren(el("div", {class: "small muted"}, "Real records of this dataset are on its machine, not shared. There: ",
+      el("code", {}, "useml monitor examples on"), "."));
+  } else {
+    datasetExample(hash).then((example) => body.replaceChildren(...example.fields.map(exampleField)))
+      .catch((error) => body.replaceChildren(el("div", {class: "small muted"}, `cannot read it (${error.message})`)));
+  }
+  return box;
+}
+function fieldMeanings(card) {
+  const entries = Object.entries(card.fields || {});
+  if (!entries.length) return null;
+  return el("details", {class: "dcard-fields"}, el("summary", {}, `${entries.length} field${entries.length > 1 ? "s" : ""}`),
+    el("dl", {}, entries.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])));
+}
 function cardFacts(card) {
   const facts = [card.size ? el("span", {class: "chip-note"}, card.size) : null,
     card.license ? el("span", {class: "chip-note"}, card.license) : null,
@@ -1702,7 +1762,7 @@ function datasetsSection(project, runs) {
         el("div", {class: "dcard-title"}, c.title || name), c.title ? el("div", {class: "tiny mono faint"}, name) : null,
         c.description ? el("p", {class: "dcard-desc"}, richText(c.description))
           : el("p", {class: "dcard-desc faint small"}, "Not described yet: ", el("code", {}, `useml project card ${name} --description … --example …`)),
-        exampleBox(c), cardFacts(c),
+        realExamples(name, c), exampleBox(c), fieldMeanings(c), cardFacts(c),
         measured.length ? el("div", {class: "dcard-benches"}, el("span", {class: "ex-label"}, `measured on it · ${on.length} benchmark${on.length > 1 ? "s" : ""}`), el("div", {class: "chips-row"}, measured)) : null,
         info.runs ? el("div", {class: "tiny faint"}, `read by ${info.runs} runs · ${[...info.methods].join(", ")}`) : null));
   };
@@ -2725,7 +2785,7 @@ function benchCard(project, name) {
         exampleBox(card), cardFacts(card)),
       card.dataset ? el("div", {class: "dcard-side"}, el("span", {class: "ex-label"}, "measured on"),
         el("div", {class: "dcard-title"}, data.title || card.dataset), data.description ? el("p", {class: "dcard-desc"}, richText(data.description)) : null,
-        exampleBox(data), cardFacts(data)) : null));
+        realExamples(card.dataset, data), exampleBox(data), cardFacts(data)) : null));
 }
 function renderBench(root) {
   const project = projectPage.project, runs = pageRuns();

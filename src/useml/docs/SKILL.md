@@ -27,9 +27,12 @@ useml docs exp          # print one guide: quickstart, adopt, paths-and-hub, sto
    processing, modeling, training, evaluation, custom), `useml project phase <phase> <glob>`; evaluate models
    through a declared protocol (`useml project protocol add <name> -f module:function -a k=v`,
    then `e.step(projects.protocol("<name>"), model)`; never change its fixed arguments in a
-   run meant for the table) and read the comparison with `useml info protocol <project> <name>`; give each dataset and
-   benchmark a card (`useml project card <name> --description … --use … --kind … --example
-   …`, and `--task … --dataset …` for a benchmark; `useml info project <p> --datasets` lists
+   run meant for the table) and read the comparison with `useml info protocol <project> <name>`; give each dataset a card in
+   its driver (`card = ds.Card(title, summary, fields, kind, use)`; `ds.load(name).card`
+   reads it with real records; then `useml project cards`; never turn on
+   `useml monitor examples on` yourself: it sends data), a dataset without a driver and
+   each benchmark a card by command (`useml project card <name> --description … --use …
+   --kind … --example …`, and `--task … --dataset …` for a benchmark; `useml info project <p> --datasets` lists
    what lacks one; describe only what the code or the user tells you, never invent a
    dataset's content), and set apart result groups that are not benchmarks
    (`useml project not-bench add "train*"`); declare the parts of a
