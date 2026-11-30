@@ -519,6 +519,35 @@ def _project(args) -> int:
         print(f"written: {path} (the agent sends the cards; the examples only with "
               f"`useml monitor examples on`)")
         return 0
+    if args.project_command == "scores":
+        from . import info as _info
+
+        project = projects.declared()
+        if project is None:
+            print("no [project] here", file=sys.stderr)
+            return 2
+        try:
+            if args.action == "add":
+                path = projects.set_scores(add=args.patterns)
+                print(f"{path} updated (previous: {path.name}.bak); see what they take: useml project scores check")
+                return 0
+            if args.action == "rm":
+                path = projects.set_scores(remove=args.patterns)
+                print(f"{path} updated (previous: {path.name}.bak)")
+                return 0
+            if args.action == "check" or args.patterns:
+                print(_info.score_check(_info.source(local=args.local), project["name"],
+                                        patterns=(project.get("scores") or []) + list(args.patterns)
+                                        if args.patterns else None))
+                return 0
+        except (projects.ProjectError, _info.InfoError) as error:
+            print(f"useml project: {error}", file=sys.stderr)
+            return 2
+        listed = project.get("scores") or []
+        print("\n".join(f"  {i + 1}. {p}" for i, p in enumerate(listed)) or
+              "no score pattern: benchmarks are guessed from the result keys "
+              "(useml project scores add \"<step>.{benchmark}/{task}.{metric}\")")
+        return 0
     if args.project_command in ("init", "describe", "focus", "method", "dataset", "phase", "protocol",
                                 "card", "not-bench"):
         try:
@@ -899,6 +928,13 @@ def build_parser() -> argparse.ArgumentParser:
     project_commands.add_parser(
         "cards", help="read the cards of the datasets from their drivers (with a few real "
                       "records), for the dashboard: run it in the project's environment")
+    scores_parser = project_commands.add_parser(
+        "scores", help="which result keys are benchmark scores: patterns, declared rather than guessed")
+    scores_parser.add_argument("action", nargs="?", choices=["list", "add", "rm", "check"], default="list")
+    scores_parser.add_argument("patterns", nargs="*",
+                               help='add: "report.{benchmark}/{task}.{metric}" (other {names} are settings; '
+                                    '" @ <run name pattern>" to read parts of the run\'s name); rm: its number')
+    scores_parser.add_argument("--local", action="store_true", help="check: this machine's runs only")
     hidden_parser = project_commands.add_parser(
         "not-bench", help="result keys that are not benchmarks (globs: train*, splits)")
     hidden_parser.add_argument("action", choices=["add", "rm"])

@@ -77,7 +77,7 @@ class Remote:
         return self.get("/api/projects") or {"projects": [], "history": None}
 
     def project(self, name: str) -> dict | None:
-        return self.get("/api/project", name=name)
+        return with_scores(self.get("/api/project", name=name))
 
     def experience(self, machine: str, name: str) -> dict | None:
         return self.get("/api/experience", machine=machine, name=name)
@@ -146,7 +146,7 @@ class Local:
         from .monitor._snapshot import _public
 
         public = _public(declared)                       # with the cards of its drivers
-        return {"project": public, "runs": self._records(), "live": live, "history": None}
+        return with_scores({"project": public, "runs": self._records(), "live": live, "history": None})
 
     def experience(self, machine: str, name: str) -> dict | None:
         return next((e for e in self._full["experiences"] if e["name"] == name), None)
@@ -533,8 +533,90 @@ def bench_of(run: dict, key: str) -> tuple[str, str] | None:
     return ("/".join(names[:-1]) if len(names) > 1 else parts[0]), parts[-1]
 
 
+def with_scores(page: dict | None) -> dict | None:
+    """When the project declares its `scores` patterns, each run gets its scores read by them
+    (`_scores`), the past runs too; otherwise scores are guessed (`bench_of`)."""
+    if not page or not (page.get("project") or {}).get("scores"):
+        return page
+    from .projects import ProjectError, compile_score, match_score
+
+    compiled = []
+    for pattern in page["project"]["scores"]:
+        try:
+            compiled.append(compile_score(pattern))
+        except ProjectError:
+            continue
+    for run in page.get("runs") or []:
+        found, keys = {}, {}
+        for key, number in (run.get("results") or {}).items():
+            if isinstance(number, (int, float)) and not isinstance(number, bool):
+                where = match_score(compiled, key, run.get("experience", ""))
+                if where:
+                    found[where] = number
+                    keys[key] = where
+        run["_scores"], run["_score_keys"] = found, keys
+    return page
+
+
+def score_check(src, name: str, patterns: list | None = None) -> str:
+    """What the project's `scores` patterns (or `patterns`) make of its runs: for each
+    pattern, the keys it takes and the benchmarks they give; then the numeric keys no
+    pattern takes, by shape (the parts that vary replaced by *), the most frequent first."""
+    from collections import Counter
+
+    from .projects import ProjectError, compile_score, match_score
+
+    page = src.project(name)
+    if page is None:
+        raise InfoError(f"no project {name!r}")
+    patterns = list(patterns if patterns is not None else page["project"].get("scores") or [])
+    if not patterns:
+        return (f"PROJECT {name}: no score pattern; benchmarks are guessed. Declare them:\n"
+                f"  useml project scores add \"<step>.{{benchmark}}/{{task}}.{{metric}}\"")
+    compiled, lines = [], [f"SCORES of {name} — {len(patterns)} patterns, the first that fits wins"]
+    for pattern in patterns:
+        try:
+            compiled.append(compile_score(pattern))
+        except ProjectError as error:
+            lines.append(f"  ! {error}")
+    taken = Counter()
+    benches: dict = {}
+    left = Counter()
+    example: dict = {}
+    for run in page["runs"]:
+        for key, number in (run.get("results") or {}).items():
+            if not isinstance(number, (int, float)) or isinstance(number, bool):
+                continue
+            hit = None
+            for index, one in enumerate(compiled):
+                hit = match_score([one], key, run.get("experience", ""))
+                if hit:
+                    taken[index] += 1
+                    benches.setdefault(index, Counter())[split_bench(hit[0])[0]] += 1
+                    break
+            if hit is None:
+                parts = key.split(".")
+                shape = ".".join(parts[:2]) + (".…" if len(parts) > 2 else "")   # by their first two parts
+                left[shape] += 1
+                example.setdefault(shape, key)
+    for index, (_k, _r, text, _f) in enumerate(compiled):
+        found = benches.get(index, Counter())
+        lines.append(f"  {index + 1}. {text}\n     {taken[index]} values · "
+                     + (", ".join(f"{b} ({n})" for b, n in found.most_common(8)) or "takes nothing")
+                     + (f" +{len(found) - 8}" if len(found) > 8 else ""))
+    total = sum(left.values())
+    lines.append(f"NOT SCORES ({total} values, by their first parts; add a pattern for any that is one):")
+    for shape, count in left.most_common(15):
+        lines.append(f"  {count:>5} × {shape}" + (f"   e.g. {example[shape]}" if example[shape] != shape else ""))
+    if len(left) > 15:
+        lines.append(f"  … {len(left) - 15} more shapes")
+    return "\n".join(lines)
+
+
 def scores(run: dict) -> dict:
     """{(benchmark, metric): value} of a run."""
+    if "_scores" in run:
+        return run["_scores"]
     out = {}
     for key, number in (run.get("results") or {}).items():
         where = bench_of(run, key) if isinstance(number, (int, float)) else None
@@ -545,7 +627,12 @@ def scores(run: dict) -> dict:
 
 def split_bench(bench: str) -> tuple[str, str | None]:
     """(benchmark, task) — the same rule as the dashboard: "photos/detection" → ("photos",
-    "detection"); "news.search" → ("news", "search"); "cifar" → ("cifar", None)."""
+    "detection"); "news.search" → ("news", "search"); "cifar" → ("cifar", None); with
+    settings, "photos [encoder=x]" → ("photos", "[encoder=x]")."""
+    if " [" in bench and bench.endswith("]"):
+        name, _, settings = bench.partition(" [")
+        head, task = split_bench(name)
+        return head, f"{task} [{settings}" if task else f"[{settings}"
     for mark in ("/", "."):
         if bench.find(mark) > 0:
             head, _, task = bench.partition(mark)
@@ -768,7 +855,8 @@ def _bench_tasks(page: dict, runs: list, benchmark: str, tasks: list) -> str:
             mark = "" if v is None else "*" if v == best[bench][0] else "_" if len(best[bench]) > 1 and v == best[bench][1] else ""
             cells.append("-" if v is None else f"{mark}{num(v)}")
         lines.append(f"  {model} | " + " | ".join(cells))
-    lines.append(f"MORE: useml info bench {page['project']['name']} {tasks[0]} (one task, all its metrics)")
+    first = tasks[0] if re.fullmatch(r"[\w./@-]+", tasks[0]) else f"'{tasks[0]}'"
+    lines.append(f"MORE: useml info bench {page['project']['name']} {first} (one task, all its metrics)")
     return "\n".join(lines)
 
 
@@ -1109,7 +1197,7 @@ def protocol_table(src, name: str, protocol_name: str, *, limit: int = 30) -> st
         for key, number in (run.get("results") or {}).items():
             if not key.startswith(f"{step['name']}.") or not isinstance(number, (int, float)):
                 continue
-            where = bench_of(run, key)
+            where = run["_score_keys"].get(key) if "_score_keys" in run else bench_of(run, key)
             if where and (not benches_wanted or any(fnmatch.fnmatch(where[0], g) for g in benches_wanted)) \
                     and (not metrics_wanted or where[1] in metrics_wanted):
                 out[where] = number

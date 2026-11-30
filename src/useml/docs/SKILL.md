@@ -34,8 +34,10 @@ useml docs exp          # print one guide: quickstart, adopt, paths-and-hub, sto
    each benchmark a card by command (`useml project card <name> --description … --use …
    --kind … --example …`, and `--task … --dataset …` for a benchmark; `useml info project <p> --datasets` lists
    what lacks one; describe only what the code or the user tells you, never invent a
-   dataset's content), and set apart result groups that are not benchmarks
-   (`useml project not-bench add "train*"`); declare the parts of a
+   dataset's content), and when the benchmarks look wrong (sections or settings taken for benchmarks),
+   declare the shape of the result keys: `useml project scores add
+   "report.{benchmark}/{task}.{metric}"` (other `{names}` become settings), then
+   `useml project scores check` until what is left holds no score; declare the parts of a
    method with `@useml.block("name")` on their classes or functions (useml then records
    their flow, the types of their inputs and outputs, their `__init__` settings as factors,
    and their code version; give each a one-line docstring or `doc=`, and type hints on the

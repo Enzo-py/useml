@@ -141,6 +141,39 @@ meaning of its fields and the benchmarks measured on it (with their best score);
 benchmark tile shows its task and its dataset; a benchmark's sheet opens on its card and
 the card of its dataset. A dataset with no card says how to write one.
 
+**Which results are scores: declared, or guessed.** Without a declaration, useml guesses:
+in a result key such as `report.cifar10-c.accuracy`, the last part is the metric and what
+lies between the step and the metric is the benchmark. A report that mixes sections
+(`by_split`, `train`), settings (an encoder, a noise level) and benchmarks gives a mess:
+`by_split.photos` and `noise.heavy.photos` become two benchmarks, an encoder becomes a
+task, a seed a score. Declare the shape of your keys instead:
+
+```bash
+useml project scores add "report.by_split.{benchmark}/{encoder}.{metric}" "report.noise.{noise}.{benchmark}/{encoder}.{metric}"
+```
+
+```bash
+useml project scores check
+```
+
+`scores = [...]` in `[project]` holds these patterns; the first that fits a key wins.
+
+| in a pattern | matches | becomes |
+|---|---|---|
+| `{benchmark}`, `{metric}` (required), `{task}` | one part (no `.` nor `/`) | the benchmark, its metric, its task |
+| `{encoder}`, any other name | one part | a setting of the score: `photos [encoder=small, noise=heavy]` |
+| `{name...}` | several parts | the same, across dots |
+| `*`, `{model}`, `{_}` | one part | nothing (dropped) |
+| `{benchmark=overall}` | nothing | a fixed value |
+| `… @ <pattern>` | the run's name | its parts: `report.metrics.{metric} @ baselines/{benchmark}/{task}/{model}` |
+
+With patterns, a key that fits none is not a score (no `not_benchmarks` needed). They
+apply to the runs already kept: nothing to run again. `useml project scores check` shows,
+on the runs of the dashboard, what each pattern takes and what is left, grouped by its
+first parts, the most frequent first. On the dashboard, the settings of a benchmark's
+scores are its columns: `photos` with `[encoder=small]`, `[encoder=large]`,
+`[encoder=small, noise=heavy]` side by side.
+
 **A benchmark holds its tasks.** The tasks measured on the same benchmark stay together:
 the scores `news/search` and `news/topic` (or `news.search`, `news.topic`) are the
 benchmark `news` with its tasks `search` and `topic` — the part before the first `/`

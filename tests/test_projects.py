@@ -681,3 +681,45 @@ def test_a_benchmark_holds_its_tasks(project):
     assert "  model | search | topic\n  wide/t4 | _0.04 | _0.52\n  wide/t8 | *0.08 | *0.54" in sheet
     assert info.bench(info.Local(), "robust-vision", "news.search").startswith("BENCHMARK news.search")   # one task
     assert info.split_bench("photos/detection") == ("photos", "detection") and info.split_bench("cifar") == ("cifar", None)
+
+
+def test_declared_score_patterns_read_benchmarks_and_settings(project, capsys):
+    from useml import info
+    from useml.cli import main
+
+    for width in (4, 8):
+        with exp.experience(f"wide/s{width}", detach=False) as e:
+            e.step(steps.sectioned_report, width, name="report")
+    guessed = info.benchmarks(info.Local(), "robust-vision")
+    assert "  by_split" in guessed                                 # without patterns: a mess
+
+    assert main(["project", "scores", "add", "report.by_split.{benchmark}/{encoder}.{metric}",
+                 "report.noise.{noise}.{benchmark}/{encoder}.{metric}"]) == 0
+    assert main(["project", "scores", "add", "report.{metric}"]) == 2           # needs {benchmark}
+    assert main(["project", "scores", "add", "report.{x}.{x}.{benchmark}.{metric}"]) == 2
+    capsys.readouterr()
+    assert projects.declared()["scores"] == ["report.by_split.{benchmark}/{encoder}.{metric}",
+                                             "report.noise.{noise}.{benchmark}/{encoder}.{metric}"]
+    text = info.benchmarks(info.Local(), "robust-vision")
+    assert "BENCHMARKS of robust-vision (1 benchmarks, 3 tasks;" in text
+    assert "  photos · 3 tasks · 2 models\n    › [encoder=large] ·" in text
+    assert "    › [encoder=small, noise=heavy] · 2 models · (unassigned) · best acc=0.48 (wide/s8)" in text
+    assert "train" not in text and "seed" not in text and "by_split" not in text
+    sheet = info.bench(info.Local(), "robust-vision", "photos")
+    header = next(line for line in sheet.splitlines() if line.startswith("  model | "))
+    assert sorted(header[len("  model | "):].split(" | ")) == ["[encoder=large]", "[encoder=small, noise=heavy]", "[encoder=small]"]
+    assert "MORE: useml info bench robust-vision 'photos [encoder=" in sheet
+
+    assert main(["project", "scores", "check", "--local"]) == 0
+    out = capsys.readouterr().out
+    assert "  1. report.by_split.{benchmark}/{encoder}.{metric}\n     4 values · photos (4)" in out
+    assert "NOT SCORES (6 values" in out and "report.train.…   e.g. report.train.steps" in out
+
+    from useml.projects import compile_score, match_score
+    fixed = [compile_score("report.{metric}{benchmark=overall}"),
+             compile_score("report.metrics.{metric} @ base/{benchmark}/{task}/{model}")]
+    assert match_score(fixed, "report.seed", "x") == ("overall", "seed")
+    assert match_score(fixed[1:], "report.metrics.mae", "base/qm/props/morgan") == ("qm/props", "mae")
+    assert match_score(fixed[1:], "report.metrics.mae", "other/run") is None
+    assert main(["project", "scores", "rm", "2"]) == 0
+    assert projects.declared()["scores"] == ["report.by_split.{benchmark}/{encoder}.{metric}"]

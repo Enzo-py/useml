@@ -270,3 +270,10 @@ def retrieve(temperature: float = 1.0, sharp: bool = False):
 def two_tasks(width: int):
     """One benchmark ("news"), two tasks measured on it."""
     return {"news": {"search": {"mrr": width / 100}, "topic": {"accuracy": 0.5 + width / 200}}}
+
+
+def sectioned_report(width: int):
+    """A report whose keys mix sections, settings and benchmarks, as real reports do."""
+    return {"by_split": {f"photos/{enc}": {"acc": 0.5 + width / 100 + i / 10} for i, enc in enumerate(("small", "large"))},
+            "noise": {"heavy": {"photos/small": {"acc": 0.4 + width / 100}}},
+            "train": {"steps": 100, "label_counts": {"photos": {"cat": 3}}}, "seed": 0}
