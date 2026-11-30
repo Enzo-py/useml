@@ -141,6 +141,14 @@ meaning of its fields and the benchmarks measured on it (with their best score);
 benchmark tile shows its task and its dataset; a benchmark's sheet opens on its card and
 the card of its dataset. A dataset with no card says how to write one.
 
+**A benchmark holds its tasks.** The tasks measured on the same benchmark stay together:
+the scores `news/search` and `news/topic` (or `news.search`, `news.topic`) are the
+benchmark `news` with its tasks `search` and `topic` — the part before the first `/`
+(else the first `.`) names the benchmark. Its tile lists its tasks with their best score;
+its page shows its card, its tasks (each with its own card: `useml project card
+news/search --task …`) and one row per model with its best run on each task, ranked by
+mean rank; a task opens its own sheet, with all its metrics.
+
 Some result groups are not benchmarks (`train` holds the training loss, `splits` the
 sizes): set them apart with `useml project not-bench add "train*" splits`
 (`not_benchmarks` in `[project]`).

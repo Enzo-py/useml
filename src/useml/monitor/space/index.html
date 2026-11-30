@@ -285,6 +285,16 @@
   .dcard-fields dd { margin: 0; }
   .tile { border-top: 3px solid var(--k, var(--line)); }
   .tile-kind { display: flex; gap: 6px; align-items: center; font-size: 11px; font-weight: 600; color: var(--k, var(--muted)); text-transform: uppercase; letter-spacing: .04em; }
+  .tile-tasks { display: grid; gap: 3px; margin: 6px 0 2px; }
+  .tile-taskrow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: baseline; font-size: 12.5px; padding: 3px 6px; border-radius: 6px; background: color-mix(in srgb, var(--k, var(--accent)) 6%, var(--surface)); }
+  .tt-name { font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tt-metric { font-size: 11px; color: var(--faint); }
+  .tt-value { font-variant-numeric: tabular-nums; }
+  .task-chip { font-family: var(--mono); }
+  .task-list { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); }
+  .task-row { display: grid; gap: 5px; padding: 10px 12px; text-decoration: none; color: inherit; }
+  .task-row:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+  .task-row-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; flex-wrap: wrap; }
   .tile-task { font-size: 12px; color: var(--muted); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .dataset { padding: 10px 14px; display: grid; gap: 2px; }
   .project-card { --c: var(--accent); }
@@ -1750,11 +1760,11 @@ function datasetsSection(project, runs) {
   const order = Object.keys(datasets).sort((a, b) => (!cards[a]) - (!cards[b]) || (USES[cards[a]?.use] ? 0 : 1) - (USES[cards[b]?.use] ? 0 : 1) || a.localeCompare(b));
   const card = (name) => {
     const c = cards[name] || {}, info = datasets[name], kind = kindOf(c);
-    const on = Object.keys(benches).filter((b) => cardOf(project, b).dataset === name);
+    const on = Object.keys(benches).filter((b) => cardOf(project, b).dataset === name || splitBench(b)[0] === name);
     // A run's scores on it, by benchmark: the best value of each benchmark's main metric.
     const measured = on.slice(0, 6).map((b) => { const m = cardOf(project, b).metric && benches[b].metrics[cardOf(project, b).metric] ? cardOf(project, b).metric : benchMain(benches[b]); const top = bestPerModel(runs, b, m)[0];
       return el("a", {class: "chip-note", href: `#/bench/${encodeURIComponent(project.name)}/${encodeURIComponent(b)}`, title: `${b}: best ${m}${top ? ` by ${modelName(top, b)}` : ""}`},
-        shortBench(b.slice(name.length).replace(/^[/.]/, "") || b), top ? el("b", {}, ` ${number(columnValues(top)[`${b}|${m}`])}`) : null); });
+        splitBench(b)[0] === name ? (splitBench(b)[1] || b) : taskLabel(b), top ? el("b", {}, ` ${number(columnValues(top)[`${b}|${m}`])}`) : null); });
     return el("div", {class: `card dcard k-${kind}${cards[name] ? "" : " bare"}`},
       el("div", {class: "dcard-band"}, el("span", {class: "dcard-glyph"}, KINDS[kind].glyph), el("span", {}, kind === "data" ? (c.kind || "dataset") : kind),
         c.use ? el("span", {class: `use-badge use-${c.use}`}, USES[c.use] || c.use) : null),
@@ -1763,7 +1773,7 @@ function datasetsSection(project, runs) {
         c.description ? el("p", {class: "dcard-desc"}, richText(c.description))
           : el("p", {class: "dcard-desc faint small"}, "Not described yet: ", el("code", {}, `useml project card ${name} --description … --example …`)),
         realExamples(name, c), exampleBox(c), fieldMeanings(c), cardFacts(c),
-        measured.length ? el("div", {class: "dcard-benches"}, el("span", {class: "ex-label"}, `measured on it · ${on.length} benchmark${on.length > 1 ? "s" : ""}`), el("div", {class: "chips-row"}, measured)) : null,
+        measured.length ? el("div", {class: "dcard-benches"}, el("span", {class: "ex-label"}, `measured on it · ${on.length} task${on.length > 1 ? "s" : ""}`), el("div", {class: "chips-row"}, measured)) : null,
         info.runs ? el("div", {class: "tiny faint"}, `read by ${info.runs} runs · ${[...info.methods].join(", ")}`) : null));
   };
   return [el("section", {}, el("h2", {}, "Datasets ", el("span", {class: "count"}, `what you learn and measure on · ${described}/${Object.keys(datasets).length} described`)),
@@ -1833,15 +1843,15 @@ function pipelineSection(project, runs) {
     const entries = phaseSteps(runs, key, project);
     const runsCount = new Set(entries.map((e) => e.run.experience)).size;
     const stepNames = [...new Set(entries.map((e) => e.step.name))];
-    if (key === "datasets") return tile(key, title, `${datasets.size}`, `dataset${datasets.size === 1 ? "" : "s"} · ${Object.keys(benches).length} benchmarks`,
+    if (key === "datasets") return tile(key, title, `${datasets.size}`, `dataset${datasets.size === 1 ? "" : "s"} · ${Object.keys(benchGroups(runs)).length} benchmarks`,
       [[...datasets].slice(0, 3).join(", ") || "none declared yet", runsCount ? `${runsCount} runs fetch data` : null]);
     if (key === "modeling") return tile(key, title, `${Object.keys(models).length}`, `model${Object.keys(models).length === 1 ? "" : "s"} recorded`,
       [Object.entries(models).slice(0, 3).map(([c, m]) => `${c} ${params(m.params)}`).join(" · ") || "returned PyTorch modules appear here", runsCount ? `${runsCount} runs build models` : null]);
     if (key === "training") return tile(key, title, `${runsCount}`, `run${runsCount === 1 ? "" : "s"}${live.length ? ` · ${live.length} running now` : ""}`,
       [stepNames.slice(0, 3).join(", ") || "no training step yet", entries.length ? `${hours(entries).toFixed(1)} h of compute` : null], live.length ? "running" : "");
     if (key === "evaluation") {
-      const top = Object.keys(benches).length;
-      return tile(key, title, `${top}`, `benchmark${top === 1 ? "" : "s"} scored · ${runsCount} runs`, [stepNames.slice(0, 3).join(", ") || "no evaluation step yet"]);
+      const top = Object.keys(benchGroups(runs)).length, taskCount = Object.keys(benches).length;
+      return tile(key, title, `${top}`, `benchmark${top === 1 ? "" : "s"} scored${taskCount > top ? ` (${taskCount} tasks)` : ""} · ${runsCount} runs`, [stepNames.slice(0, 3).join(", ") || "no evaluation step yet"]);
     }
     return tile(key, title, `${runsCount}`, `run${runsCount === 1 ? "" : "s"}`, [stepNames.slice(0, 3).join(", ") || (key === "custom" ? "plots, embeddings, analyses appear here" : "nothing yet"),
       entries.length ? `${hours(entries).toFixed(1)} h of compute` : null]);
@@ -2699,6 +2709,32 @@ function cell(value) {
   const text = show(value);
   return text.length > 24 ? el("span", {title: text}, `${text.slice(0, 23)}…`) : text;
 }
+function splitBench(id) {
+  // A benchmark and one of its tasks: "photos/detection" → ["photos",
+  // "detection"]; "news.search" → ["news", "search"]; "cifar" → ["cifar", null].
+  const slash = id.indexOf("/");
+  if (slash > 0) return [id.slice(0, slash), id.slice(slash + 1)];
+  const dot = id.indexOf(".");
+  if (dot > 0) return [id.slice(0, dot), id.slice(dot + 1)];
+  return [id, null];
+}
+function taskLabel(id) { const [head, task] = splitBench(id); return task ? `${head} › ${task}` : head; }
+function benchGroups(runs, project = projectPage?.project) {
+  // {benchmark: {tasks: {task id: entry}, runs: Set, methods: Set}}: a benchmark holds its
+  // tasks (the measures taken on it), whatever their number.
+  const ids = benchmarksOf(runs, project), out = {};
+  for (const [id, entry] of Object.entries(ids)) {
+    const [head] = splitBench(id);
+    const group = out[head] ||= {tasks: {}, runs: new Set(), methods: new Set()};
+    group.tasks[id] = entry;
+    entry.runs.forEach((r) => group.runs.add(r)); entry.methods.forEach((m) => group.methods.add(m));
+  }
+  return out;
+}
+function taskMain(project, id, entry) {
+  const declared = cardOf(project, id).metric;
+  return declared && entry.metrics[declared] ? declared : benchMain(entry);
+}
 function benchmarksOf(runs, project = projectPage?.project) {
   // {bench: {metrics: {metric: runs count}, runs: Set(experience), methods: Set}} — without
   // the result keys the project says are not benchmarks (not_benchmarks).
@@ -2735,29 +2771,44 @@ function bestPerModel(runs, bench, metric) {
   });
 }
 function benchmarksSection(project, runs) {
-  // A bento grid: one tile per benchmark, its best score large; the most used are wider.
-  const benches = benchmarksOf(runs);
-  const names = Object.keys(benches).sort((a, b) => benches[b].runs.size - benches[a].runs.size || a.localeCompare(b));
+  // A bento grid: one tile per benchmark, with its tasks (each with its best score); the
+  // most used are wider.
+  const groups = benchGroups(runs, project);
+  const names = Object.keys(groups).sort((a, b) => groups[b].runs.size - groups[a].runs.size || a.localeCompare(b));
   if (!names.length) return null;
   const limit = mapState.allBenches ? names.length : 12;
-  const most = benches[names[0]].runs.size;
+  const most = groups[names[0]].runs.size;
+  const taskCount = names.reduce((n, g) => n + Object.keys(groups[g].tasks).length, 0);
   const hidden = new Set(runs.filter((r) => !r.live).flatMap((r) => Object.keys(columnValues(r)).map((id) => id.split("|")[0])).filter((b) => isNotBenchmark(project, b)));
-  return el("section", {}, el("h2", {}, "Benchmarks ", el("span", {class: "count"}, `${names.length} · where scores were measured; a tile opens its sheet${hidden.size ? ` · ${hidden.size} result group${hidden.size > 1 ? "s" : ""} set apart (not_benchmarks)` : ""}`)),
+  return el("section", {}, el("h2", {}, "Benchmarks ", el("span", {class: "count"}, `${names.length} benchmark${names.length > 1 ? "s" : ""} · ${taskCount} task${taskCount > 1 ? "s" : ""} · a tile opens its sheet${hidden.size ? ` · ${hidden.size} result group${hidden.size > 1 ? "s" : ""} set apart (not_benchmarks)` : ""}`)),
     el("div", {class: "bento"}, names.slice(0, limit).map((name, i) => {
-      const entry = benches[name], card = cardOf(project, name);
-      const metric = card.metric && entry.metrics[card.metric] ? card.metric : benchMain(entry), top = bestPerModel(runs, name, metric)[0];
-      const value = top ? columnValues(top)[`${name}|${metric}`] : null;
-      const wide = i < 2 && entry.runs.size * 2 >= most && names.length > 3;
+      const group = groups[name], card = cardOf(project, name);
       const data = card.dataset ? (project.cards || {})[card.dataset] || {} : {};
       const kind = kindOf(card.kind ? card : data);
-      return el("a", {class: `card tile k-${kind}${wide ? " wide" : ""}`, href: `#/bench/${encodeURIComponent(project.name)}/${encodeURIComponent(name)}`},
-        el("div", {class: "tile-kind"}, el("span", {}, KINDS[kind].glyph), card.dataset ? (data.title || card.dataset) : (kind === "data" ? "benchmark" : kind)),
-        el("div", {class: "tile-name"}, breakable(name)),
-        card.task ? el("div", {class: "tile-task"}, richText(card.task)) : null,
-        el("div", {class: "tile-value"}, value === null ? "—" : number(value)),
-        el("div", {class: "tile-metric"}, metric, lowerIsBetter(metric) ? " ↓" : " ↑"),
-        top ? el("div", {class: "tile-model"}, "best: ", el("b", {}, modelName(top, name))) : null,
-        el("div", {class: "tile-foot"}, `${entry.runs.size} model${entry.runs.size > 1 ? "s" : ""} · ${Object.keys(entry.metrics).length} metrics · ${[...entry.methods].join(", ")}`));
+      const tasks = Object.entries(group.tasks).sort((a, b) => b[1].runs.size - a[1].runs.size || a[0].localeCompare(b[0]));
+      const href = `#/bench/${encodeURIComponent(project.name)}/${encodeURIComponent(name)}`;
+      const wide = (i < 2 && group.runs.size * 2 >= most && names.length > 3) || tasks.length > 3;
+      const best = ([id, entry]) => { const metric = taskMain(project, id, entry), top = bestPerModel(runs, id, metric)[0];
+        return {metric, top, value: top ? columnValues(top)[`${id}|${metric}`] : null}; };
+      const head = [el("div", {class: "tile-kind"}, el("span", {}, KINDS[kind].glyph), card.dataset ? (data.title || card.dataset) : (kind === "data" ? "benchmark" : kind)),
+        el("div", {class: "tile-name"}, breakable(card.title || name)),
+        card.task || card.description ? el("div", {class: "tile-task"}, richText(card.task || card.description)) : null];
+      if (tasks.length === 1 && !splitBench(tasks[0][0])[1]) {           // a benchmark without tasks
+        const {metric, top, value} = best(tasks[0]);
+        return el("a", {class: `card tile k-${kind}${wide ? " wide" : ""}`, href}, ...head,
+          el("div", {class: "tile-value"}, value === null ? "—" : number(value)),
+          el("div", {class: "tile-metric"}, metric, lowerIsBetter(metric) ? " ↓" : " ↑"),
+          top ? el("div", {class: "tile-model"}, "best: ", el("b", {}, modelName(top, tasks[0][0]))) : null,
+          el("div", {class: "tile-foot"}, `${group.runs.size} model${group.runs.size > 1 ? "s" : ""} · ${[...group.methods].join(", ")}`));
+      }
+      return el("a", {class: `card tile k-${kind}${wide ? " wide" : ""}`, href}, ...head,
+        el("div", {class: "tile-tasks"}, tasks.slice(0, 6).map((t) => {
+          const {metric, top, value} = best(t);
+          return el("div", {class: "tile-taskrow", title: `${t[0]}: best ${metric}${top ? ` by ${modelName(top, t[0])}` : ""}`},
+            el("span", {class: "tt-name"}, splitBench(t[0])[1] || t[0]),
+            el("span", {class: "tt-metric"}, metric), el("b", {class: "tt-value"}, value === null ? "—" : number(value)));
+        }), tasks.length > 6 ? el("div", {class: "tiny faint"}, `+${tasks.length - 6} tasks`) : null),
+        el("div", {class: "tile-foot"}, `${tasks.length} task${tasks.length > 1 ? "s" : ""} · ${group.runs.size} model${group.runs.size > 1 ? "s" : ""} · ${[...group.methods].join(", ")}`));
     })),
     names.length > 12 ? el("button", {class: "btn small ghost", onclick: () => { mapState.allBenches = !mapState.allBenches; renderProjectsView(); }},
       mapState.allBenches ? "Fewer" : `All ${names.length} benchmarks`) : null);
@@ -2787,12 +2838,59 @@ function benchCard(project, name) {
         el("div", {class: "dcard-title"}, data.title || card.dataset), data.description ? el("p", {class: "dcard-desc"}, richText(data.description)) : null,
         realExamples(card.dataset, data), exampleBox(data), cardFacts(data)) : null));
 }
+function renderBenchGroup(root, project, runs, name, group) {
+  // A benchmark: its card, then one column per task (its main metric), one row per model.
+  const base = `#/projects/${encodeURIComponent(project.name)}`;
+  const tasks = Object.entries(group.tasks).sort((a, b) => b[1].runs.size - a[1].runs.size || a[0].localeCompare(b[0]));
+  const cols = tasks.map(([id, entry]) => ({id, metric: taskMain(project, id, entry)}));
+  const rows = new Map();                         // model -> {run (its best on the first task it has), vals}
+  for (const col of cols) for (const run of bestPerModel(runs, col.id, col.metric)) {
+    const model = modelName(run, name);
+    const row = rows.get(model) || {model, run, vals: {}, method: run.method || "(unassigned)"};
+    row.vals[col.id] = columnValues(run)[`${col.id}|${col.metric}`];
+    rows.set(model, row);
+  }
+  // Best first: by the mean rank over the tasks a model has (then by how many it has).
+  const rankOf = (row, col) => { const vs = [...rows.values()].map((r) => r.vals[col.id]).filter((v) => typeof v === "number").sort((x, y) => lowerIsBetter(col.metric) ? x - y : y - x); return vs.indexOf(row.vals[col.id]); };
+  const meanRank = (row) => { const rs = cols.filter((c) => typeof row.vals[c.id] === "number").map((c) => rankOf(row, c)); return rs.length ? rs.reduce((x, y) => x + y) / rs.length : 1e9; };
+  const ranked = [...rows.values()].sort((a, b) => Object.keys(b.vals).length - Object.keys(a.vals).length || meanRank(a) - meanRank(b) || a.model.localeCompare(b.model));
+  const ranks = {};
+  for (const col of cols) ranks[col.id] = [...new Set(ranked.map((r) => r.vals[col.id]).filter((v) => typeof v === "number"))].sort((a, b) => lowerIsBetter(col.metric) ? a - b : b - a).slice(0, 2);
+  const taskHref = (id) => `#/bench/${encodeURIComponent(project.name)}/${encodeURIComponent(id)}`;
+  const table = el("table", {class: "paper"},
+    el("thead", {}, el("tr", {}, el("th", {class: "run-col"}, "Model"), el("th", {}, "Method"),
+      cols.map((c) => el("th", {class: "result-col", title: `${c.id} · ${c.metric}\nclick: the task's sheet`},
+        el("a", {href: taskHref(c.id)}, breakable(splitBench(c.id)[1] || c.id)), el("div", {class: "tiny faint"}, `${c.metric} ${lowerIsBetter(c.metric) ? "↓" : "↑"}`))))),
+    el("tbody", {}, ranked.map((row) => el("tr", {onclick: () => go(`#/run/${encodeURIComponent(project.name)}/${row.run.id}`)},
+      el("td", {class: "run-col", title: row.run.experience}, row.model), el("td", {class: "small"}, row.method),
+      cols.map((c) => { const v = row.vals[c.id], rank = typeof v === "number" ? ranks[c.id].indexOf(v) : -1;
+        return el("td", {class: `num${rank === 0 ? " first" : rank === 1 ? " second" : ""}`}, typeof v === "number" ? number(v) : "—"); })))));
+  root.replaceChildren(...[crumbs({label: "Projects", href: "#/projects"}, {label: project.name, href: base}, {label: name}),
+    el("div", {class: "page-head"}, el("h1", {class: "mono"}, name), el("span", {class: "chip-note"}, `benchmark · ${tasks.length} task${tasks.length > 1 ? "s" : ""}`)),
+    benchCard(project, name),
+    el("section", {}, el("h2", {}, "Tasks ", el("span", {class: "count"}, "what is measured on this benchmark; open one for all its metrics")),
+      el("div", {class: "task-list"}, tasks.map(([id, entry]) => { const own = (project.cards || {})[id] || {}, metric = taskMain(project, id, entry);
+        return el("a", {class: "card task-row", href: taskHref(id)},
+          el("div", {class: "task-row-head"}, el("b", {class: "mono"}, splitBench(id)[1] || id),
+            el("span", {class: "small muted"}, `${metric} ${lowerIsBetter(metric) ? "↓" : "↑"} · ${entry.runs.size} model${entry.runs.size > 1 ? "s" : ""} · ${Object.keys(entry.metrics).length} metric${Object.keys(entry.metrics).length > 1 ? "s" : ""}`)),
+          own.task || own.description ? el("div", {class: "small"}, richText(own.task || own.description))
+            : el("div", {class: "tiny faint"}, "not described: ", el("code", {}, `useml project card ${id} --task …`)),
+          exampleBox(own)); }))),
+    el("section", {}, el("h2", {}, "Leaderboard ", el("span", {class: "count"}, "one row per model, its best run on each task; *best, second underlined")),
+      el("div", {class: "card table-wrap map paper-wrap"}, table))].filter(Boolean));
+}
 function renderBench(root) {
   const project = projectPage.project, runs = pageRuns();
+  const groups = benchGroups(runs, project);
+  const group = groups[view.bench];
+  if (group && !(Object.keys(group.tasks).length === 1 && group.tasks[view.bench])) return renderBenchGroup(root, project, runs, view.bench, group);
   const entry = benchmarksOf(runs)[view.bench];
   const base = `#/projects/${encodeURIComponent(project.name)}`;
-  const out = [crumbs({label: "Projects", href: "#/projects"}, {label: project.name, href: base}, {label: view.bench}),
-    el("div", {class: "page-head"}, el("h1", {class: "mono"}, view.bench), el("span", {class: "chip-note"}, "benchmark")), benchCard(project, view.bench)];
+  const [headName, taskName] = splitBench(view.bench);
+  const out = [crumbs({label: "Projects", href: "#/projects"}, {label: project.name, href: base},
+      ...(taskName && groups[headName] ? [{label: headName, href: `#/bench/${encodeURIComponent(project.name)}/${encodeURIComponent(headName)}`}, {label: taskName}] : [{label: view.bench}])),
+    el("div", {class: "page-head"}, el("h1", {class: "mono"}, taskName && groups[headName] ? taskName : view.bench),
+      el("span", {class: "chip-note"}, taskName && groups[headName] ? `task of ${headName}` : "benchmark")), benchCard(project, view.bench)];
   if (!entry) { out.push(el("div", {class: "card empty-now"}, "No kept run reports a score on this benchmark.")); root.replaceChildren(...out); return; }
   mapState.benchMetrics ||= {};
   const declaredMetric = cardOf(project, view.bench).metric;
@@ -2942,7 +3040,7 @@ function ablationSection(project, allRuns, {scope}) {
   const benches = [...new Set(chosen.cols.map((c) => c.bench))];
   const head1 = el("tr", {}, el("th", {rowspan: "2", class: "run-col"}, "Run"),
     vary.length ? el("th", {colspan: String(vary.length), class: "group-head group-end"}, "Components") : null,
-    benches.map((b) => el("th", {colspan: String(chosen.cols.filter((c) => c.bench === b).length), class: "group-head group-end", title: b}, breakable(shortBench(b)))));
+    benches.map((b) => el("th", {colspan: String(chosen.cols.filter((c) => c.bench === b).length), class: "group-head group-end", title: b}, breakable(taskLabel(b)))));
   const head2 = el("tr", {},
     vary.map((k, i) => el("th", {class: `factor-col${i === vary.length - 1 ? " group-end" : ""}`, title: `${k}${twins[k] ? `\nsame values: ${twins[k].join(", ")}` : ""}`},
       breakable(shortKey(k)), twins[k] ? el("div", {class: "faint tiny"}, `+${twins[k].length} same`) : null)),

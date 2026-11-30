@@ -38,9 +38,11 @@ What each one says:
   differ between runs (the ones that never change are listed once, at most 10 columns:
   `--factors N` for more), the strongest links between a factor and a result, and the
   code versions with the steps that changed.
-- **project --benchmarks**: every benchmark, its models and methods, the best model;
-  **bench <project> <benchmark>**: its sheet, one row per model at its best run, `*` best and
-  `_` second of each metric.
+- **project --benchmarks**: every benchmark with its tasks (`news › search`, `news › topic`),
+  their models and methods, the best model of each task;
+  **bench <project> <benchmark>**: a benchmark with several tasks: one row per model, its
+  best run on each task; **bench <project> <benchmark/task>**: one task, all its metrics, one
+  row per model at its best run, `*` best and `_` second of each metric.
 - **protocol <project> <name>**: the table of a declared protocol (see
   [projects.md](projects.md)): one row per model at its best run, its average and
   coverage, each benchmark and metric; the runs kept apart and why.

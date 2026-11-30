@@ -543,6 +543,16 @@ def scores(run: dict) -> dict:
     return out
 
 
+def split_bench(bench: str) -> tuple[str, str | None]:
+    """(benchmark, task) — the same rule as the dashboard: "photos/detection" → ("photos",
+    "detection"); "news.search" → ("news", "search"); "cifar" → ("cifar", None)."""
+    for mark in ("/", "."):
+        if bench.find(mark) > 0:
+            head, _, task = bench.partition(mark)
+            return head, task
+    return bench, None
+
+
 def not_benchmark(bench: str, project: dict) -> bool:
     """A result key the project says is not a benchmark (`not_benchmarks` globs)."""
     return any(fnmatch.fnmatch(bench, glob) for glob in project.get("not_benchmarks") or [])
@@ -618,18 +628,31 @@ def benchmarks(src, name: str) -> str:
             entry["methods"].add(run.get("method") or "(unassigned)")
     if not table:
         return f"PROJECT {name}: no benchmark score kept yet"
-    lines = [f"BENCHMARKS of {name} ({len(table)}; benchmark · models · methods · best on its main metric)"]
-    for bench in sorted(table, key=lambda b: (-len(table[b]["models"]), b)):
-        entry = table[bench]
-        card = card_of(project, bench)
-        metric = card["metric"] if card.get("metric") in entry["metrics"] else _bench_main(entry["metrics"])
-        top = _leaderboard(runs, bench, metric)[:1]
-        lines.append(f"  {bench} · {len(entry['models'])} models · {','.join(sorted(entry['methods']))}"
-                     + (f" · best {metric}={num(scores(top[0])[(bench, metric)])} ({_model(top[0], bench)})" if top else "")
-                     + (f" — {card['task'][:120]}" if card.get("task") else ""))
+    groups: dict = {}
+    for bench in table:
+        groups.setdefault(split_bench(bench)[0], []).append(bench)
+    lines = [f"BENCHMARKS of {name} ({len(groups)} benchmarks, {len(table)} tasks; "
+             f"benchmark › task · models · best on its main metric)"]
+    for head in sorted(groups, key=lambda h: (-len({m for b in groups[h] for m in table[b]["models"]}), h)):
+        tasks = sorted(groups[head], key=lambda b: (-len(table[b]["models"]), b))
+        head_card = card_of(project, head)
+        if len(tasks) > 1 or split_bench(tasks[0])[1]:
+            models = {m for b in tasks for m in table[b]["models"]}
+            lines.append(f"  {head} · {len(tasks)} task{'s' if len(tasks) > 1 else ''} · {len(models)} models"
+                         + (f" — {(head_card.get('task') or head_card.get('description'))[:120]}"
+                            if head_card.get("task") or head_card.get("description") else ""))
+        for bench in tasks:
+            entry = table[bench]
+            card = card_of(project, bench)
+            metric = card["metric"] if card.get("metric") in entry["metrics"] else _bench_main(entry["metrics"])
+            top = _leaderboard(runs, bench, metric)[:1]
+            label = f"    › {split_bench(bench)[1]}" if (len(tasks) > 1 or split_bench(bench)[1]) else f"  {bench}"
+            lines.append(f"{label} · {len(entry['models'])} models · {','.join(sorted(entry['methods']))}"
+                         + (f" · best {metric}={num(scores(top[0])[(bench, metric)])} ({_model(top[0], bench)})" if top else "")
+                         + (f" — {card['task'][:120]}" if card.get("task") else ""))
     if hidden:
         lines.append(f"  not benchmarks (not_benchmarks): {', '.join(sorted(hidden)[:8])}{' …' if len(hidden) > 8 else ''}")
-    lines.append(f"MORE: useml info bench {name} <benchmark> · useml info project {name} --datasets")
+    lines.append(f"MORE: useml info bench {name} <benchmark or benchmark/task> · useml info project {name} --datasets")
     return "\n".join(lines)
 
 
@@ -672,6 +695,9 @@ def bench(src, name: str, benchmark: str, *, metrics: int = 6) -> str:
                 counts[metric] = counts.get(metric, 0) + 1
     if not counts:
         known = sorted({b for run in runs for (b, _) in scores(run)})
+        tasks = [b for b in known if split_bench(b)[0] == benchmark and b != benchmark]
+        if tasks:
+            return _bench_tasks(page, runs, benchmark, tasks)
         raise InfoError(f"no benchmark {benchmark!r} in {name}; e.g. {known[:6]}")
     from .projects import MEASURE
 
@@ -702,6 +728,47 @@ def bench(src, name: str, benchmark: str, *, metrics: int = 6) -> str:
                      f"{run.get('method') or '-'} | " + " | ".join(cells) + f" | v{run.get('version')}")
     if len(counts) > metrics:
         lines.append(f"  ({len(counts) - metrics} more metrics; --metrics {len(counts)})")
+    return "\n".join(lines)
+
+
+def _bench_tasks(page: dict, runs: list, benchmark: str, tasks: list) -> str:
+    """A benchmark with several tasks: its card, its tasks, one row per model with its best
+    run on each task (the task's main metric)."""
+    from .projects import MEASURE
+
+    project = page["project"]
+    columns = []
+    for bench in tasks:
+        counts: dict = {}
+        for run in runs:
+            for (b, metric) in scores(run):
+                if b == bench:
+                    counts[metric] = counts.get(metric, 0) + 1
+        declared = card_of(project, bench).get("metric")
+        metric = declared if declared in counts else sorted(counts, key=lambda m: (not MEASURE.search(m), -counts[m], m.lower()))[0]
+        columns.append((bench, metric))
+    rows: dict = {}
+    for bench, metric in columns:
+        for run in _leaderboard(runs, bench, metric):
+            rows.setdefault(_model(run, benchmark), {})[bench] = scores(run)[(bench, metric)]
+    best = {b: sorted({r[b] for r in rows.values() if b in r}, reverse=not lower_is_better(m))[:2] for b, m in columns}
+    lines = [f"BENCHMARK {benchmark} · project {page['project']['name']} · {len(tasks)} tasks · "
+             f"{len(rows)} models at their best run on each task · *best · _second"]
+    lines += card_lines({k: v for k, v in card_of(project, benchmark).items() if k != "dataset"})
+    for bench, metric in columns:
+        card = (project.get("cards") or {}).get(bench) or {}
+        lines.append(f"  › {split_bench(bench)[1]} ({metric}{' ↓' if lower_is_better(metric) else ''})"
+                     + (f" — {card['task'][:160]}" if card.get("task") else ""))
+    lines.append("  model | " + " | ".join(split_bench(b)[1] for b, _ in columns))
+    order = sorted(rows, key=lambda m: (-len(rows[m]), m))
+    for model in order:
+        cells = []
+        for bench, _ in columns:
+            v = rows[model].get(bench)
+            mark = "" if v is None else "*" if v == best[bench][0] else "_" if len(best[bench]) > 1 and v == best[bench][1] else ""
+            cells.append("-" if v is None else f"{mark}{num(v)}")
+        lines.append(f"  {model} | " + " | ".join(cells))
+    lines.append(f"MORE: useml info bench {page['project']['name']} {tasks[0]} (one task, all its metrics)")
     return "\n".join(lines)
 
 

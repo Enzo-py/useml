@@ -665,3 +665,19 @@ def test_dataset_cards_come_from_drivers_with_real_examples(project, tmp_path, m
     shown = client.get("/api/example", params={"hash": hashes[0]}).json()
     assert shown["fields"] and client.get("/api/example", params={"hash": "../x"}).status_code == 400
     assert main(["monitor", "examples", "off"]) == 0 and "examples" not in settings()["share"]
+
+
+def test_a_benchmark_holds_its_tasks(project):
+    from useml import info
+
+    for width in (4, 8):
+        with exp.experience(f"wide/t{width}", detach=False) as e:
+            e.step(steps.two_tasks, width, name="evaluate")
+    text = info.benchmarks(info.Local(), "robust-vision")
+    assert "  news · 2 tasks · 2 models\n    › search · 2 models · (unassigned) · best mrr=0.08 (wide/t8)\n" \
+           "    › topic · 2 models · (unassigned) · best accuracy=0.54 (wide/t8)" in text
+    sheet = info.bench(info.Local(), "robust-vision", "news")              # the benchmark: its tasks side by side
+    assert "BENCHMARK news · project robust-vision · 2 tasks · 2 models" in sheet
+    assert "  model | search | topic\n  wide/t4 | _0.04 | _0.52\n  wide/t8 | *0.08 | *0.54" in sheet
+    assert info.bench(info.Local(), "robust-vision", "news.search").startswith("BENCHMARK news.search")   # one task
+    assert info.split_bench("photos/detection") == ("photos", "detection") and info.split_bench("cifar") == ("cifar", None)

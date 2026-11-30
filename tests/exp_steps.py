@@ -265,3 +265,8 @@ def retrieve(temperature: float = 1.0, sharp: bool = False):
     pairs = [("a red cat", "a big dog"), ("two birds", "one bird")] * 3
     scores = [retriever(q, d) for q, d in pairs]
     return {"accuracy": sum(scores) / len(scores) / 10}
+
+
+def two_tasks(width: int):
+    """One benchmark ("news"), two tasks measured on it."""
+    return {"news": {"search": {"mrr": width / 100}, "topic": {"accuracy": 0.5 + width / 200}}}

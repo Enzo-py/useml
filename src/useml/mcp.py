@@ -50,8 +50,10 @@ TOOLS = [
          "local": {"type": "boolean"}}}},
     {"name": "useml_benchmarks",
      "description": "A project's benchmarks (where scores were measured, read from result keys "
-                    "or run names), with what each asks of the model when the project describes "
-                    "it. With `benchmark`: its sheet — its card (task, dataset, an example), one row "
+                    "or run names), each with its tasks (`news/search`, `news/topic`: benchmark "
+                    "news, tasks search and topic), with what each asks of the model when the "
+                    "project describes it. With `benchmark` (a benchmark: its tasks side by side; "
+                    "or one task, `news/search`): its sheet — its card (task, dataset, an example), one row "
                     "per model at its best run, its metrics (*best, _second), by method. With "
                     "`datasets`: the project's datasets and their cards (what each holds, its use, "
                     "an example).",
