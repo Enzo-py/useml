@@ -126,6 +126,8 @@ printed lines ([exp.md](exp.md)).
 | `useml project describe <text>` / `focus <method>` | the description, the method you work on |
 | `useml project method add\|set <name> [-d TEXT] [-s STATUS] [-e GLOB…] [-r RESULT]` / `method rm <name>` | the methods (`-r`: the result its runs are ranked by) |
 | `useml project dataset add\|rm <name>…` | the datasets of the project |
+| `useml project card <name> [--title --description --use --kind --size --task --metric --dataset --example --image --url --license] [--rm]` | describe a dataset or a benchmark for the dashboard; without options, show its card |
+| `useml project not-bench add\|rm <glob>…` | result keys that are not benchmarks (`train*`, `splits`) |
 | `useml project protocol show` / `add\|set <name> [-f MODULE:FUNCTION] [-k evaluation\|processing] [-a KEY=VALUE…] [-m METRIC…] [-b GLOB…] [-d TEXT]` / `rm <name>` | protocols: one way to evaluate or process data for every model; `projects.protocol(name)` is the step |
 | `useml project phase <phase> [GLOB…]` | put steps in a phase (datasets, processing, modeling, training, evaluation, custom); no glob: back to the guess |
 | `useml config ls` / `describe <name>` / `show <name> [k=v ...]` / `find <hash>` | configs |

@@ -27,7 +27,12 @@ useml docs exp          # print one guide: quickstart, adopt, paths-and-hub, sto
    processing, modeling, training, evaluation, custom), `useml project phase <phase> <glob>`; evaluate models
    through a declared protocol (`useml project protocol add <name> -f module:function -a k=v`,
    then `e.step(projects.protocol("<name>"), model)`; never change its fixed arguments in a
-   run meant for the table) and read the comparison with `useml info protocol <project> <name>`; declare the parts of a
+   run meant for the table) and read the comparison with `useml info protocol <project> <name>`; give each dataset and
+   benchmark a card (`useml project card <name> --description … --use … --kind … --example
+   …`, and `--task … --dataset …` for a benchmark; `useml info project <p> --datasets` lists
+   what lacks one; describe only what the code or the user tells you, never invent a
+   dataset's content), and set apart result groups that are not benchmarks
+   (`useml project not-bench add "train*"`); declare the parts of a
    method with `@useml.block("name")` on their classes or functions (useml then records
    their flow, the types of their inputs and outputs, their `__init__` settings as factors,
    and their code version; give each a one-line docstring or `doc=`, and type hints on the

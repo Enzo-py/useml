@@ -87,6 +87,55 @@ The kind sets the phase: an `evaluation` protocol is an evaluation on benchmarks
 `processing` one is data processing (its page lists the runs that used it and its code
 versions).
 
+## Cards: what a dataset or a benchmark is
+
+A name such as `cifar10-c` says little to whoever opens the dashboard. A **card** says
+what it is: what the data holds, what it is used for, and one example. Write one per
+dataset and per benchmark:
+
+```bash
+useml project card cifar10 --title "CIFAR-10" --kind image --use both --size "60k photos" --description "Small photos (32×32) of 10 classes: plane, car, bird, cat…" --example "a 32×32 photo of a cat → label cat"
+```
+
+```bash
+useml project card cifar10-c --kind image --use evaluation --description "The CIFAR-10 test photos with 19 corruptions (fog, noise, blur) at 5 strengths." --example "the cat photo under heavy fog → still cat"
+```
+
+```bash
+useml project card cifar10-c.accuracy --dataset cifar10-c --task "Name the class of each corrupted photo; the score is the mean over corruptions." --metric accuracy
+```
+
+It goes to `[project.cards."<name>"]` of `useml.toml` (written by hand just as well):
+
+| field | for | example |
+|---|---|---|
+| `title` | its full name | `CIFAR-10` |
+| `description` | what it holds, where it comes from | `Small photos of 10 classes` |
+| `use` | `training`, `evaluation` or `both` | `both` |
+| `kind` | the kind of data: sets its color | `image`, `text`, `audio`, `video`, `graph`, `molecule`, `protein`, `table`, `time-series`, `synthetic` |
+| `size` | how much | `60k photos` |
+| `example` | one record, written out | `a photo of a cat → label cat` |
+| `image` | the URL of an example image (public) | `https://…/cat.png` |
+| `task` | a benchmark: what the model must do, how it is scored | `Name the class of each photo` |
+| `metric` | a benchmark: its main metric | `accuracy` |
+| `dataset` | a benchmark: the dataset it is measured on | `cifar10-c` |
+| `url`, `license` | its page, its licence | |
+
+A benchmark's name is the one the dashboard shows (`useml info project <p>
+--benchmarks`). Without `dataset`, a benchmark borrows the dataset its name starts with
+(`cifar10-c.accuracy` → `cifar10-c`). `` `text` `` in a card is shown as code. A card
+travels with the project's declaration (group `projects`): write in it only what may sit
+in your private dashboard; no data leaves the machine with it, except the image link.
+
+On the dashboard, each dataset is a card colored by its kind, with its use, its
+description, its example and the benchmarks measured on it (with their best score); a
+benchmark tile shows its task and its dataset; a benchmark's sheet opens on its card and
+the card of its dataset. A dataset with no card says how to write one.
+
+Some result groups are not benchmarks (`train` holds the training loss, `splits` the
+sizes): set them apart with `useml project not-bench add "train*" splits`
+(`not_benchmarks` in `[project]`).
+
 ## Blocks: the parts of a method, declared in the code
 
 A method is often a few parts that pass values to each other. For a document search: an

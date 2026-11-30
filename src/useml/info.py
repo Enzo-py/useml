@@ -541,15 +541,71 @@ def scores(run: dict) -> dict:
     return out
 
 
+def not_benchmark(bench: str, project: dict) -> bool:
+    """A result key the project says is not a benchmark (`not_benchmarks` globs)."""
+    return any(fnmatch.fnmatch(bench, glob) for glob in project.get("not_benchmarks") or [])
+
+
+def card_of(project: dict, name: str) -> dict:
+    """The card of a dataset or a benchmark; a benchmark without a card of its own, or
+    without `dataset`, borrows the dataset its name starts with (`photos/detection` →
+    `photos`)."""
+    cards = project.get("cards") or {}
+    card = dict(cards.get(name) or {})
+    if "dataset" not in card:
+        head = re.split(r"[/.]", name)[0]
+        if head != name and head in cards:
+            card["dataset"] = head
+    return card
+
+
+def card_lines(card: dict, indent: str = "  ") -> list[str]:
+    """A card as a few lines: what it is, its use and kind, what the model must do, an example."""
+    lines = []
+    tags = " · ".join(card[k] for k in ("kind", "use", "size", "license") if card.get(k))
+    head = card.get("title") or ""
+    if head or tags:
+        lines.append(f"{indent}{head}{' [' + tags + ']' if tags else ''}")
+    for key, label in (("description", ""), ("task", "task: "), ("example", "e.g. "), ("url", "")):
+        if card.get(key):
+            lines.append(f"{indent}{label}{card[key]}")
+    return lines
+
+
+def datasets(src, name: str) -> str:
+    """The project's datasets with their cards: what each holds, its use, an example."""
+    page = src.project(name)
+    if page is None:
+        raise InfoError(f"no project {name!r}")
+    project = page["project"]
+    cards = project.get("cards") or {}
+    names = list(dict.fromkeys([*(project.get("datasets") or []),
+                                *(n for n, c in cards.items() if not (c.get("task") or c.get("metric") or c.get("dataset")))]))
+    if not names:
+        return f"PROJECT {name}: no dataset declared (useml project dataset add <name>)"
+    lines = [f"DATASETS of {name} ({len(names)})"]
+    for dataset in names:
+        card = cards.get(dataset) or {}
+        lines.append(f"  {dataset}" + ("" if card else "  (no card: useml project card "
+                                                   f"{dataset} --description … --example …)"))
+        lines += card_lines(card, "    ")
+    return "\n".join(lines)
+
+
 def benchmarks(src, name: str) -> str:
     """The project's benchmarks: models, metrics, the best model on the main metric."""
     page = src.project(name)
     if page is None:
         raise InfoError(f"no project {name!r}")
+    project = page["project"]
     runs = _distinct([r for r in page["runs"]])
     table: dict = {}
+    hidden: set = set()
     for run in runs:
         for (bench, metric), value_ in scores(run).items():
+            if not_benchmark(bench, project):
+                hidden.add(bench)
+                continue
             entry = table.setdefault(bench, {"metrics": {}, "models": set(), "methods": set()})
             entry["metrics"][metric] = entry["metrics"].get(metric, 0) + 1
             entry["models"].add(run["experience"])
@@ -559,11 +615,15 @@ def benchmarks(src, name: str) -> str:
     lines = [f"BENCHMARKS of {name} ({len(table)}; benchmark · models · methods · best on its main metric)"]
     for bench in sorted(table, key=lambda b: (-len(table[b]["models"]), b)):
         entry = table[bench]
-        metric = _bench_main(entry["metrics"])
+        card = card_of(project, bench)
+        metric = card["metric"] if card.get("metric") in entry["metrics"] else _bench_main(entry["metrics"])
         top = _leaderboard(runs, bench, metric)[:1]
         lines.append(f"  {bench} · {len(entry['models'])} models · {','.join(sorted(entry['methods']))}"
-                     + (f" · best {metric}={num(scores(top[0])[(bench, metric)])} ({_model(top[0], bench)})" if top else ""))
-    lines.append(f"MORE: useml info bench {name} <benchmark>")
+                     + (f" · best {metric}={num(scores(top[0])[(bench, metric)])} ({_model(top[0], bench)})" if top else "")
+                     + (f" — {card['task'][:120]}" if card.get("task") else ""))
+    if hidden:
+        lines.append(f"  not benchmarks (not_benchmarks): {', '.join(sorted(hidden)[:8])}{' …' if len(hidden) > 8 else ''}")
+    lines.append(f"MORE: useml info bench {name} <benchmark> · useml info project {name} --datasets")
     return "\n".join(lines)
 
 
@@ -610,12 +670,20 @@ def bench(src, name: str, benchmark: str, *, metrics: int = 6) -> str:
     from .projects import MEASURE
 
     shown = sorted(counts, key=lambda m: (not MEASURE.search(m), -counts[m], m.lower()))[:metrics]
+    declared_metric = card_of(page["project"], benchmark).get("metric")
+    if declared_metric in counts:
+        shown = [declared_metric] + [m for m in shown if m != declared_metric][:metrics - 1]
     main = shown[0]
     models = _leaderboard(runs, benchmark, main)
     best = {m: sorted({scores(r)[(benchmark, m)] for r in models if (benchmark, m) in scores(r)},
                       reverse=not lower_is_better(m))[:2] for m in shown}
     lines = [f"BENCHMARK {benchmark} · project {name} · {len(models)} models at their best run on {main} "
              f"({'lower' if lower_is_better(main) else 'higher'} is better) · *best · _second"]
+    card = card_of(page["project"], benchmark)
+    lines += card_lines({k: v for k, v in card.items() if k != "dataset"})
+    if card.get("dataset"):
+        lines.append(f"  on the dataset {card['dataset']}:")
+        lines += card_lines((page["project"].get("cards") or {}).get(card["dataset"]) or {}, "    ")
     lines.append("  model | method | " + " | ".join(shown) + " | version")
     for run in models:
         values = scores(run)

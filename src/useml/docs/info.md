@@ -17,6 +17,7 @@ useml info run 35a28e5f --code          # + its declaration as Python
 useml info exp gpu-a:wide/w4-mix        # an experience as its machine reports it now, + log
 useml info machine gpu-a                # resources, and useml's health checks there
 useml info project robust-vision --benchmarks   # where scores were measured
+useml info project robust-vision --datasets     # the datasets and their cards
 useml info bench robust-vision cifar10-c        # a benchmark: each model at its best
 useml info protocol robust-vision standard      # a protocol: every model evaluated alike
 useml info code robust-vision ranker            # a declared block: versions, source

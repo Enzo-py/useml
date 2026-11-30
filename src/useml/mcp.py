@@ -9,6 +9,7 @@ same short text as `useml info`:
     useml_overview      machines, what runs, what failed in the last 24 h, projects
     useml_project       a project: methods, running runs, latest runs; with `method`, its
                         runs table, links between factors and results, versions
+    useml_benchmarks    the benchmarks, one benchmark's sheet, or the datasets with their cards
     useml_protocol      a declared protocol: every model evaluated alike, the runs apart
     useml_code          a block declared with @useml.block: its versions, its source, a diff
     useml_run           one kept run: factors, results, curves, error (+ code, configs)
@@ -49,11 +50,15 @@ TOOLS = [
          "local": {"type": "boolean"}}}},
     {"name": "useml_benchmarks",
      "description": "A project's benchmarks (where scores were measured, read from result keys "
-                    "or run names). With `benchmark`: its sheet — one row per model at its best "
-                    "run, its metrics (*best, _second), by method.",
+                    "or run names), with what each asks of the model when the project describes "
+                    "it. With `benchmark`: its sheet — its card (task, dataset, an example), one row "
+                    "per model at its best run, its metrics (*best, _second), by method. With "
+                    "`datasets`: the project's datasets and their cards (what each holds, its use, "
+                    "an example).",
      "inputSchema": {"type": "object", "required": ["project"], "properties": {
          "project": {"type": "string"},
          "benchmark": {"type": "string"},
+         "datasets": {"type": "boolean", "description": "the datasets and their cards instead"},
          "metrics": {"type": "integer", "description": "metric columns (default 6)"},
          "local": {"type": "boolean"}}}},
     {"name": "useml_protocol",
@@ -116,6 +121,8 @@ def call(name: str, arguments: dict) -> str:
                             max_factors=int(arguments.get("factors") or 10),
                             family_name=arguments.get("family"))
     if name == "useml_benchmarks":
+        if arguments.get("datasets"):
+            return info.datasets(src, arguments["project"])
         if arguments.get("benchmark"):
             return info.bench(src, arguments["project"], arguments["benchmark"],
                               metrics=int(arguments.get("metrics") or 6))

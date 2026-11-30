@@ -419,6 +419,20 @@ def _edit_project(args) -> int:
             path = projects.set_method(args.name, description=args.description,
                                        status=args.status, experiences=args.experiences,
                                        result=args.result)
+    elif command == "card":
+        if args.rm:
+            path = projects.remove_card(args.name)
+        else:
+            fields = {k: getattr(args, k) for k in projects.CARD_FIELDS if getattr(args, k) is not None}
+            if not fields:
+                card = (projects.declared() or {}).get("cards", {}).get(args.name)
+                print("\n".join(f"{k}: {v}" for k, v in (card or {}).items()) or
+                      f"no card {args.name!r}: useml project card {args.name} --description … --example …")
+                return 0
+            path = projects.set_card(args.name, fields)
+    elif command == "not-bench":
+        path = projects.set_not_benchmarks(add=args.globs if args.action == "add" else (),
+                                           remove=args.globs if args.action == "rm" else ())
     else:
         if args.dataset_command == "add":
             path = projects.set_datasets(add=args.names)
@@ -450,6 +464,8 @@ def _info(args) -> int:
             return 0
         if command == "project" and args.benchmarks:
             text = info.benchmarks(src, args.name)
+        elif command == "project" and args.datasets:
+            text = info.datasets(src, args.name)
         elif command == "bench":
             text = info.bench(src, args.name, args.benchmark, metrics=args.metrics)
         elif command == "protocol":
@@ -480,7 +496,8 @@ def _project(args) -> int:
     from . import projects
     from ._settings import SettingsError
 
-    if args.project_command in ("init", "describe", "focus", "method", "dataset", "phase", "protocol"):
+    if args.project_command in ("init", "describe", "focus", "method", "dataset", "phase", "protocol",
+                                "card", "not-bench"):
         try:
             return _edit_project(args)
         except (projects.ProjectError, SettingsError) as error:
@@ -833,6 +850,21 @@ def build_parser() -> argparse.ArgumentParser:
     dataset_commands = dataset_parser.add_subparsers(dest="dataset_command", required=True)
     dataset_commands.add_parser("add").add_argument("names", nargs="+")
     dataset_commands.add_parser("rm").add_argument("names", nargs="+")
+    card_parser = project_commands.add_parser(
+        "card", help="describe a dataset or a benchmark for the dashboard: what it is, an example")
+    card_parser.add_argument("name", help="the dataset or benchmark, as the dashboard names it")
+    from .projects import CARD_FIELDS, CARD_USES
+    card_help = {"use": f"one of {', '.join(CARD_USES)}", "kind": "image, text, audio, video, graph, "
+                 "molecule, protein, table, time-series, synthetic…", "example": "one record, written out",
+                 "image": "the URL of an example image (public)", "task": "a benchmark: what the model must do",
+                 "dataset": "a benchmark: the dataset it is measured on"}
+    for field_name in CARD_FIELDS:
+        card_parser.add_argument(f"--{field_name}", help=card_help.get(field_name, "\"\" removes it"))
+    card_parser.add_argument("--rm", action="store_true", help="remove the card")
+    hidden_parser = project_commands.add_parser(
+        "not-bench", help="result keys that are not benchmarks (globs: train*, splits)")
+    hidden_parser.add_argument("action", choices=["add", "rm"])
+    hidden_parser.add_argument("globs", nargs="+")
 
     info_common = argparse.ArgumentParser(add_help=False)
     info_common.add_argument("--local", action="store_true", default=argparse.SUPPRESS,
@@ -852,6 +884,7 @@ def build_parser() -> argparse.ArgumentParser:
     info_project.add_argument("-r", "--result", help="the result runs are ranked by")
     info_project.add_argument("--limit", type=int, default=25)
     info_project.add_argument("--benchmarks", action="store_true", help="the project's benchmarks")
+    info_project.add_argument("--datasets", action="store_true", help="the project's datasets and their cards")
     info_bench = info_commands.add_parser("bench", parents=[info_common],
                                           help="a benchmark: one row per model at its best run")
     info_bench.add_argument("name", help="the project")

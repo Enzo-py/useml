@@ -562,3 +562,41 @@ def test_library_classes_have_no_source():
     assert own_source(collections.OrderedDict) is None              # the standard library
     assert own_source(pytest.fixture.__class__) is None
     assert own_source(steps.TinyNet)[0].startswith("class TinyNet")
+
+
+def test_cards_describe_datasets_and_benchmarks(project, capsys):
+    from useml import info, mcp
+    from useml.cli import main
+
+    assert main(["project", "card", "cifar10", "--title", "CIFAR-10", "--kind", "image", "--use", "both",
+                 "--description", "Small photos in 10 classes.", "--example", "a 32×32 photo → `cat`"]) == 0
+    assert main(["project", "card", "cifar", "--task", "Name the class of each photo.",
+                 "--metric", "accuracy", "--dataset", "cifar10"]) == 0
+    assert main(["project", "card", "cifar10", "--use", "sometimes"]) == 2         # training, evaluation, both
+    assert main(["project", "card", "cifar10", "--size", "60k photos"]) == 0
+    assert main(["project", "card", "cifar10", "--size", ""]) == 0                 # "" removes a field
+    assert main(["project", "not-bench", "add", "svh*"]) == 0
+    capsys.readouterr()
+    declared = projects.declared()
+    assert declared["cards"]["cifar10"] == {"title": "CIFAR-10", "description": "Small photos in 10 classes.",
+                                          "use": "both", "kind": "image", "example": "a 32×32 photo → `cat`"}
+    assert declared["cards"]["cifar"] == {"task": "Name the class of each photo.", "metric": "accuracy",
+                                       "dataset": "cifar10"}
+    assert declared["not_benchmarks"] == ["svh*"]
+    assert main(["project", "card", "cifar10"]) == 0 and "kind: image" in capsys.readouterr().out
+
+    assert main(["project", "protocol", "add", "standard", "-f", "exp_steps:score_on"]) == 0
+    _evaluate("wide/w16", 16)
+    text = info.benchmarks(info.Local(), "robust-vision")
+    assert "  cifar · 1 models · (unassigned) · best accuracy=0.66 (wide/w16) — Name the class of each photo." in text
+    assert "svhn ·" not in text and "not benchmarks (not_benchmarks): svhn" in text
+    sheet = info.bench(info.Local(), "robust-vision", "cifar")
+    assert "task: Name the class of each photo." in sheet
+    assert "  on the dataset cifar10:\n    CIFAR-10 [image · both]\n    Small photos in 10 classes.\n    e.g. a 32×32 photo → `cat`" in sheet
+    assert main(["project", "dataset", "add", "cifar10-c"]) == 0
+    listed = info.datasets(info.Local(), "robust-vision")
+    assert "  cifar10-c  (no card: useml project card cifar10-c --description … --example …)" in listed
+    assert "  cifar10\n    CIFAR-10 [image · both]" in listed
+    assert "CIFAR-10" in mcp.call("useml_benchmarks", {"project": "robust-vision", "datasets": True, "local": True})
+    assert main(["project", "card", "cifar10", "--rm"]) == 0 and "cifar10" not in projects.declared()["cards"]
+    assert main(["project", "card", "cifar10", "--rm"]) == 2

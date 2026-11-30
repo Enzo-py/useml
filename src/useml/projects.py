@@ -120,6 +120,64 @@ def _literal(text: str):
         return text
 
 
+# ── cards: what a dataset or a benchmark is, for whoever reads the dashboard ──
+
+CARD_FIELDS = {            # field -> characters kept
+    "title": 120,          # its full name: "CIFAR-10"
+    "description": 1200,   # what it holds, where it comes from
+    "use": 40,             # training, evaluation, both
+    "kind": 40,            # image, text, audio, video, graph, molecule, protein, table, time-series, synthetic
+    "size": 120,           # "118k train / 5k val images"
+    "task": 400,           # a benchmark: what the model must do, how it is scored
+    "metric": 80,          # a benchmark: its main metric
+    "dataset": 120,        # a benchmark: the dataset it is measured on
+    "example": 800,        # one record, written out: "photo of a kitchen → person, cup; person–holds–cup"
+    "image": 400,          # the URL of an example image (public)
+    "url": 400,            # its page
+    "license": 80,
+}
+CARD_USES = ("training", "evaluation", "both")
+
+
+def set_card(name: str, fields: dict, start=None) -> Path:
+    """Write `[project.cards."<name>"]`: the card of a dataset or of a benchmark (its name as
+    the dashboard shows it). A field set to "" is removed."""
+    from ._settings import edit_file
+
+    if not name or len(name) > 200 or '"' in name or "\\" in name:
+        raise ProjectError(f"card {name!r}: a dataset or benchmark name, without quotes")
+    unknown = sorted(set(fields) - set(CARD_FIELDS))
+    if unknown:
+        raise ProjectError(f"unknown card field(s) {', '.join(unknown)}; fields: {', '.join(CARD_FIELDS)}")
+    if fields.get("use") and fields["use"] not in CARD_USES:
+        raise ProjectError(f"use: {', '.join(CARD_USES)}")
+    _require(start)
+    path, prefix = project_file(start)
+    for key, value in fields.items():
+        if value is not None:
+            edit_file(path, f'{prefix}project.cards."{name}"', key, value or None, remove=value == "")
+    return path
+
+
+def remove_card(name: str, start=None) -> Path:
+    from ._settings import remove_table
+
+    path, prefix = project_file(start)
+    if not remove_table(path, f'{prefix}project.cards."{name}"'):
+        raise ProjectError(f"no card {name!r}")
+    return path
+
+
+def set_not_benchmarks(add=(), remove=(), start=None) -> Path:
+    """`not_benchmarks`: globs of result keys that are not benchmarks (`train*`, `splits`)."""
+    from ._settings import edit_file
+
+    current = list((_require(start)).get("not_benchmarks", []))
+    updated = [g for g in current if g not in set(remove)] + [g for g in add if g not in current]
+    path, prefix = project_file(start)
+    return edit_file(path, f"{prefix}project", "not_benchmarks", updated or None, remove=not updated)
+
+
 def set_protocol(name: str, *, kind: str | None = None, function: str | None = None,
                  args: dict | None = None, metrics: list | None = None,
                  benchmarks: list | None = None, description: str | None = None,
@@ -239,9 +297,15 @@ def declared(start=None) -> dict | None:
             "args": dict(entry.get("args") or {}), "description": str(entry.get("description", "")),
             "metrics": [str(m) for m in entry.get("metrics", [])],
             "benchmarks": [str(b) for b in entry.get("benchmarks", [])]}
+    cards = {}
+    for key, entry in (table.get("cards") or {}).items():
+        if isinstance(entry, dict):
+            cards[str(key)] = {field: str(entry[field])[:limit] for field, limit in CARD_FIELDS.items()
+                               if entry.get(field) not in (None, "")}
     return {"name": name, "description": str(table.get("description", "")),
             "focus": str(table["focus"]) if table.get("focus") else None, "phases": phases,
-            "protocols": protocols,
+            "protocols": protocols, "cards": cards,
+            "not_benchmarks": [str(g) for g in table.get("not_benchmarks", [])],
             "datasets": [str(d) for d in table.get("datasets", [])],
             "methods": methods, "folder": str(folder)}
 
