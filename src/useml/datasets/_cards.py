@@ -7,7 +7,9 @@ project's OWN environment into `<project>/.useml/cards.json`:
     useml project cards              # now, by hand
     (and at the end of each experience run, when the file is older than MAX_AGE)
 
-and the agent only reads that file. For each dataset of the project (declared in
+and the agent reads that file. The file records the Python that wrote it (and each
+experience records its own): the agent runs `<that python> -m useml.datasets._cards
+<project folder>` itself, in the background, when the file is older than MAX_AGE. For each dataset of the project (declared in
 `[project] datasets`, or registered by its driver packages):
 
     {"made": <time>, "cards": {"captions": {
@@ -16,14 +18,15 @@ and the agent only reads that file. For each dataset of the project (declared in
         "examples": [{"hash": "3f9a…", "preview": {"fields": [...]}}, ...]}}}
 
 The text of a card goes to the dashboard with the project (group "projects"); the
-examples are data of the dataset: they leave the machine only with the group "examples"
-(`useml monitor examples on`), each once.
+examples are data of the dataset: they leave the machine with the group "examples" (on
+by default; `useml monitor examples off` keeps them here), each once.
 """
 from __future__ import annotations
 
 import hashlib
 import json
 import os
+import sys
 import time
 from pathlib import Path
 
@@ -84,7 +87,8 @@ def write(start=None) -> Path | None:
     path = Path(project["folder"]) / FILE
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(f".{os.getpid()}.tmp")
-    temporary.write_text(json.dumps({"made": time.time(), "cards": collect(start)}))
+    temporary.write_text(json.dumps({"made": time.time(), "python": sys.executable,
+                                     "cards": collect(start)}))
     os.replace(temporary, path)
     return path
 
@@ -108,6 +112,23 @@ def refresh(start=None) -> None:
 _read_cache: dict = {}
 
 
+def python_of(folder) -> str | None:
+    """The Python that last wrote the cards of this project folder (None if none)."""
+    try:
+        value = json.loads((Path(folder) / FILE).read_text()).get("python")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return value if isinstance(value, str) else None
+
+
+def age(folder) -> float | None:
+    """Seconds since the cards file was written (None: there is none)."""
+    try:
+        return time.time() - (Path(folder) / FILE).stat().st_mtime
+    except OSError:
+        return None
+
+
 def read(folder) -> dict:
     """The cards file of a project folder ({} when there is none), read again only when it
     changed."""
@@ -125,3 +146,16 @@ def read(folder) -> dict:
         value = {}
     _read_cache[str(path)] = (stamp, value)
     return value
+
+
+def main(argv=None) -> int:
+    """`python -m useml.datasets._cards <project folder>`: write its cards (for the agent)."""
+    argv = sys.argv[1:] if argv is None else argv
+    folder = Path(argv[0]) if argv else Path.cwd()
+    path = write(folder)
+    print(f"cards: {path}" if path else f"no [project] in {folder}")
+    return 0 if path else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

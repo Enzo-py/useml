@@ -29,8 +29,9 @@ useml docs exp          # print one guide: quickstart, adopt, paths-and-hub, sto
    then `e.step(projects.protocol("<name>"), model)`; never change its fixed arguments in a
    run meant for the table) and read the comparison with `useml info protocol <project> <name>`; give each dataset a card in
    its driver (`card = ds.Card(title, summary, fields, kind, use)`; `ds.load(name).card`
-   reads it with real records; then `useml project cards`; never turn on
-   `useml monitor examples on` yourself: it sends data), a dataset without a driver and
+   reads it with real records; then `useml project cards`; the agent refreshes them
+   hourly; never change `useml monitor examples on|off` yourself: it decides whether data
+   leaves the machine), a dataset without a driver and
    each benchmark a card by command (`useml project card <name> --description … --use …
    --kind … --example …`, and `--task … --dataset …` for a benchmark; `useml info project <p> --datasets` lists
    what lacks one; describe only what the code or the user tells you, never invent a

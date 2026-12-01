@@ -40,6 +40,7 @@ SCHEMA = {
     "monitor.machine": ("string", "this machine's identifier on the dashboard"),
     "monitor.label": ("string", "the name shown for this machine (any text)"),
     "monitor.share": ("list", "groups sent to the dashboard"),
+    "monitor.examples": ("bool", "send a few real records of each dataset for its card (default true)"),
     "monitor.experiences": ("list", "globs of experience names reported"),
     "monitor.roots": ("list", "experiences folders reported"),
     "monitor.log_lines": ("int", "log lines sent"),

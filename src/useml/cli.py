@@ -516,8 +516,8 @@ def _project(args) -> int:
             card = entry["card"]
             print(f"  {name}: {card.get('title', name)} · {len(entry.get('examples') or [])} examples"
                   + ("" if card.get("description") else " · no description (Card(summary=…))"))
-        print(f"written: {path} (the agent sends the cards; the examples only with "
-              f"`useml monitor examples on`)")
+        print(f"written: {path} (the agent sends the cards, and their examples unless "
+              f"`useml monitor examples off`)")
         return 0
     if args.project_command == "scores":
         from . import info as _info
@@ -623,9 +623,17 @@ def _monitor(args) -> int:
                       if "code" in share else "off: only the hash of each block's source is sent "
                       "(useml monitor code on)")
             else:
-                print("on: a few real records of each dataset (thumbnails, short texts) are sent, once each"
-                      if "examples" in share else "off: the cards of the datasets are sent, not their "
-                      "records (useml monitor examples on)")
+                print("on: a few real records of each dataset (thumbnails, short texts) are sent, once each "
+                      "(useml monitor examples off)" if "examples" in share else
+                      "off: the cards of the datasets are sent, not their records (useml monitor examples on)")
+            return 0
+        if group == "examples":                   # its own switch: on unless turned off
+            path = _settings.edit("monitor.examples", args.state == "on")
+            explicit = _settings.get("monitor.share")
+            if explicit is not None and "examples" in explicit:
+                _settings.edit("monitor.share", [g for g in explicit if g != "examples"])
+            print(f"examples {args.state} in {path} ([monitor] examples = {str(args.state == 'on').lower()}); "
+                  f"the agent applies it at its next push, no restart needed")
             return 0
         explicit = _settings.get("monitor.share")
         current = list(explicit) if explicit is not None else list(DEFAULT_SHARE)
@@ -640,13 +648,8 @@ def _monitor(args) -> int:
             print("the sources of your declared blocks go to your private dataset on Hugging "
                   "Face, once per version, with the next finished runs")
             print("for runs already sent: useml monitor resend")
-        if args.state == "on" and group == "examples":
-            print("a few records of each dataset (as `useml project cards` shows them) go to "
-                  "your private dataset on Hugging Face, once each")
-            print("they are written by the project's environment: run `useml project cards` "
-                  "there once (experiences refresh them after)")
         if args.state == "on":
-            print("restart the agent to apply: useml monitor stop && useml monitor start")
+            print("the agent applies it at its next push, no restart needed")
         return 0
     if command == "resend":
         count = monitor.resend()
@@ -1005,7 +1008,7 @@ def build_parser() -> argparse.ArgumentParser:
         "code", help="send the source of the blocks declared with @useml.block (off by default)")
     code_parser.add_argument("state", choices=["on", "off", "status"])
     examples_parser = monitor_commands.add_parser(
-        "examples", help="send a few real records of each dataset, for its card (off by default)")
+        "examples", help="send a few real records of each dataset, for its card (on by default)")
     examples_parser.add_argument("state", choices=["on", "off", "status"])
 
     config_parser = commands.add_parser("config", help="YAML configs")

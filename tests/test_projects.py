@@ -528,7 +528,7 @@ def test_declared_blocks_their_flow_settings_and_versions(project, tmp_path, mon
     assert main(["monitor", "code", "status"]) == 0 and "off" in capsys.readouterr().out
     assert main(["monitor", "code", "on"]) == 0
     from useml.monitor._share import DEFAULT_SHARE, settings
-    assert settings()["share"] == [*DEFAULT_SHARE, "code"]
+    assert sorted(settings()["share"]) == sorted([*DEFAULT_SHARE, "code"])
     assert main(["monitor", "resend"]) == 0
     agent.config = settings()
     agent.push(full=True)
@@ -641,8 +641,12 @@ def test_dataset_cards_come_from_drivers_with_real_examples(project, tmp_path, m
 
     with exp.experience("wide/w1", detach=False) as e:          # a run, so the agent reports the project
         e.step(steps.width_model, 1, name="model")
+    from useml.monitor._share import settings
+
+    assert main(["monitor", "examples", "off"]) == 0                 # on by default; off first
+    assert "examples" not in settings()["share"]
     module, client, agent, sent = _history_app(tmp_path, monkeypatch)
-    agent.push(full=True)                                           # off by default: the card, not the records
+    agent.push(full=True)                                           # off: the card, not the records
     declaration = sent[-1]["snapshot"]["projects"][0]
     hashes = declaration["cards"]["shapes"]["examples"]
     assert len(hashes) == 3 and declaration["cards"]["shapes"]["title"] == "Shapes"
@@ -652,9 +656,7 @@ def test_dataset_cards_come_from_drivers_with_real_examples(project, tmp_path, m
     missing = client.get("/api/example", params={"hash": hashes[0]})
     assert missing.status_code == 404 and "useml monitor examples on" in missing.json()["detail"]
 
-    assert main(["monitor", "examples", "on"]) == 0
-    from useml.monitor._share import settings
-    agent.config = settings()
+    assert main(["monitor", "examples", "on"]) == 0                  # the running agent sees it
     agent.push(full=True)
     assert sorted(sent[-1]["examples"]) == sorted(hashes)          # each once
     agent.push(full=True)
@@ -664,7 +666,38 @@ def test_dataset_cards_come_from_drivers_with_real_examples(project, tmp_path, m
     module._example_cache.clear()
     shown = client.get("/api/example", params={"hash": hashes[0]}).json()
     assert shown["fields"] and client.get("/api/example", params={"hash": "../x"}).status_code == 400
+
+
+def test_examples_are_on_by_default_and_the_agent_refreshes_cards(project, tmp_path, monkeypatch, capsys):
+    import os
+    import sys
+    from useml.cli import main
+    from useml.datasets import _cards
+    from useml.monitor import Agent
+    from useml.monitor._share import settings
+    from useml.monitor._snapshot import project_pythons
+
+    assert "examples" in settings()["share"]
+    assert main(["monitor", "examples", "status"]) == 0 and capsys.readouterr().out.startswith("on:")
     assert main(["monitor", "examples", "off"]) == 0 and "examples" not in settings()["share"]
+    assert main(["monitor", "examples", "on"]) == 0 and "examples" in settings()["share"]
+
+    with exp.experience("wide/w2", detach=False) as e:              # records the Python it ran with
+        e.step(steps.width_model, 2, name="model")
+    assert exp.open("wide/w2").state["python"] == sys.executable
+    config = settings()
+    assert project_pythons(config) == {str(project): sys.executable}
+    cards = project / ".useml" / "cards.json"
+    old = time.time() - 2 * _cards.MAX_AGE
+    if cards.exists():
+        os.utime(cards, (old, old))
+    agent = Agent(url="http://testserver", token="t", config=config)
+    agent._refresh_cards()                                          # in the project's Python, in the background
+    job, folder, _ = agent._cards_job
+    assert folder == str(project) and job.wait(timeout=120) == 0
+    assert _cards.age(project) < 60 and _cards.python_of(project) == sys.executable
+    agent._refresh_cards()                                          # fresh: nothing started again
+    assert agent._cards_job is None
 
 
 def test_a_benchmark_holds_its_tasks(project):

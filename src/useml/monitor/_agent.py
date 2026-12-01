@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import os
 import signal
+import subprocess
 import sys
 import time
 import urllib.error
@@ -30,7 +31,15 @@ import urllib.request
 from pathlib import Path
 
 from ._share import settings as load_settings
-from ._snapshot import experience_roots, pending, pending_examples, snapshot
+
+CARDS_TIMEOUT = 600.0          # seconds a project's Python may take to write its cards
+
+
+def _cards_log() -> Path:
+    from .. import paths
+
+    return paths.directory("monitor") / "cards.log"
+from ._snapshot import experience_roots, pending, pending_examples, project_pythons, snapshot
 
 MIN_INTERVAL = 10.0
 
@@ -88,6 +97,7 @@ class Agent:
         self.running = True
         self.sent = self._load_sent()          # ids of run records the dashboard has kept
         self.examples_sent: set = set()        # hashes of dataset examples sent by this agent
+        self._cards_tried: dict = {}           # project folder -> when its cards were last asked for
         self.history_retry = 0.0               # when to offer records again to a dashboard
                                                # that keeps no history
 
@@ -105,7 +115,59 @@ class Agent:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             return json.loads(response.read() or b"{}")
 
+    def _reload_share(self) -> None:
+        """`useml monitor code|examples on|off` apply without restarting the agent."""
+        try:
+            fresh = load_settings()
+        except Exception as error:                           # noqa: BLE001 - keep the old ones
+            _log(f"cannot read the settings again: {error}")
+            return
+        self.config = {**self.config, "share": fresh["share"], "redact": fresh["redact"]}
+
+    def _refresh_cards(self) -> None:
+        """The cards of the projects' datasets, written by each project's own Python (its
+        drivers import there, not here) when they are older than an hour: in the background,
+        one project at a time, at most CARDS_TIMEOUT seconds."""
+        from ..datasets import _cards
+
+        running = getattr(self, "_cards_job", None)
+        if running is not None:
+            job, folder, started = running
+            if job.poll() is None:
+                if time.time() - started > CARDS_TIMEOUT:
+                    job.kill()
+                    _log(f"cards of {folder}: stopped after {CARDS_TIMEOUT:.0f}s")
+                else:
+                    return
+            elif job.returncode:
+                _log(f"cards of {folder}: failed ({job.returncode}); see {_cards_log()}")
+            self._cards_job = None
+        if "projects" not in self.config["share"]:
+            return
+        for folder, python in sorted(project_pythons(self.config).items()):
+            seen = _cards.age(folder)
+            if seen is not None and seen < _cards.MAX_AGE:
+                continue
+            if self._cards_tried.get(folder, 0) > time.time() - _cards.MAX_AGE:
+                continue                                      # failed lately: not at every push
+            self._cards_tried[folder] = time.time()
+            try:
+                log = open(_cards_log(), "ab")
+                job = subprocess.Popen([python, "-m", "useml.datasets._cards", folder], cwd=folder,
+                                       stdout=log, stderr=log, stdin=subprocess.DEVNULL,
+                                       start_new_session=True)
+            except OSError as error:
+                _log(f"cards of {folder}: cannot start {python}: {error}")
+                continue
+            self._cards_job = (job, folder, time.time())
+            return
+
     def push(self, *, full: bool) -> None:
+        self._reload_share()
+        try:
+            self._refresh_cards()
+        except Exception as error:                           # noqa: BLE001 - never block a push
+            _log(f"cannot refresh the dataset cards: {error}")
         payload = {"machine": self.alias, "full": full,
                    "snapshot": snapshot(full=full, config=self.config)}
         records, code = [], {}

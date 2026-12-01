@@ -112,7 +112,7 @@ min_interval = 10
 | `machine` | GPUs (name, use, memory), RAM, free disk, load |
 | `projects` | the project and method of each experience and its factors; when a run ends, its record (factors, numbers, curves, configs), kept in the dashboard's private dataset — see [projects.md](projects.md) |
 | `code` | **off by default** — the source of the blocks declared with `@useml.block` (see below) |
-| `examples` | **off by default** — a few real records of each dataset, as its driver's card shows them (see below) |
+| `examples` | **on by default** (`[monitor] examples = false` to stop) — a few real records of each dataset, as its driver's card shows them (see below) |
 | `setup` | useml itself: version, settings (masked; `exp.notify` shown as `<set>`), the checks of `useml check` with their fixes, store size and budget, processed tables, datasets, downloads, caches left in the home, download policy — sent on Refresh only |
 
 **Never sent**, whatever the settings: the code snapshots, the installed packages,
@@ -144,19 +144,22 @@ choose per machine, per what the code is allowed to do. What is sent, and what i
 Turning it off stops sending; the sources already kept stay in the dataset (delete its
 `code/` folder on Hugging Face to remove them).
 
-### Real records of the datasets (off by default)
+### Real records of the datasets (on by default)
 
 The card of a dataset with a driver shows a few of its records (see "The card" in
 [datasets.md](datasets.md)): an image as a JPEG thumbnail (320 pixels on its long side,
 60 KB at most), a text cut at 600 characters, a list with its first 8 items, an array as
-its type and shape — never its values. These are data of the dataset, so they leave the
-machine only if it allows it:
+its type and shape — never its values. These are data of the dataset; they are sent unless this machine says no:
 
 ```bash
-useml monitor examples on    # off, or status
+useml monitor examples off   # on, or status; [monitor] examples = false in the machine config
 ```
 
-Restart the agent after it. What is sent: 3 records per dataset by default, each once
+The agent applies it at its next push, without a restart (the same for `useml monitor
+code on|off`). The cards themselves are kept fresh by the agent: it runs the project's
+own Python (the one its last experience ran with, or the one of `useml project cards`) to
+read them again when they are more than an hour old — in the background, one project at
+a time, its output in `<useml>/monitor/cards.log`. What is sent: 3 records per dataset by default, each once
 (`examples/<hash>.json` in the private dataset, in the same commit as the run records, a
 push carrying 2 MB at most); texts masked like the rest; read back only when a card is
 drawn. Turning it off stops sending; delete the `examples/` folder of the dataset on

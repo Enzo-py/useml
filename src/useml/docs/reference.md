@@ -128,7 +128,7 @@ printed lines ([exp.md](exp.md)).
 | `useml project dataset add\|rm <name>…` | the datasets of the project |
 | `useml project card <name> [--title --description --use --kind --size --task --metric --dataset --example --image --url --license] [--rm]` | describe a dataset or a benchmark for the dashboard; without options, show its card |
 | `useml project cards` | read the cards of the project's datasets from their drivers, with a few real records, for the dashboard (run it in the project's environment) |
-| `useml monitor examples on\|off\|status` | send those real records to the private dashboard (off by default) |
+| `useml monitor examples on\|off\|status` | send those real records to the private dashboard (on by default; applied at the next push) |
 | `useml project scores [list\|add <pattern>…\|rm <n>\|check]` | which result keys are benchmark scores (`report.{benchmark}/{task}.{metric}`; other `{names}` are settings); `check` shows what each pattern takes on the kept runs |
 | `useml project not-bench add\|rm <glob>…` | result keys that are not benchmarks (`train*`, `splits`) |
 | `useml project protocol show` / `add\|set <name> [-f MODULE:FUNCTION] [-k evaluation\|processing] [-a KEY=VALUE…] [-m METRIC…] [-b GLOB…] [-d TEXT]` / `rm <name>` | protocols: one way to evaluate or process data for every model; `projects.protocol(name)` is the step |

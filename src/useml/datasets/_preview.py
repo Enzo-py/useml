@@ -14,8 +14,8 @@
 - an array or a tensor → its type and shape (`float32 3×224×224`), never its values;
 - a dict → short JSON; anything else → its short text.
 
-A preview holds data of the dataset: it leaves the machine only with the share group
-"examples" (`useml monitor examples on`).
+A preview holds data of the dataset: it leaves the machine with the share group
+"examples" (on by default; `useml monitor examples off` keeps it here).
 """
 from __future__ import annotations
 

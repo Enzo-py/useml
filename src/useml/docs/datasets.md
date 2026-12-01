@@ -170,15 +170,16 @@ synthetic) sets its color on the dashboard; `use` is training, evaluation or bot
 description, use, size, the meaning of its fields and its real records: an image as a
 thumbnail, a text cut short, a list with its first items, an array as its type and
 shape. The project's environment writes them (the dashboard's agent often runs in its
-own environment, where your drivers cannot be imported):
+own environment, where your drivers cannot be imported); the agent asks it again every
+hour, with the Python your experiences run with:
 
 ```bash
-useml project cards              # in the project's environment; experiences refresh it after
+useml project cards              # now, in the project's environment
 ```
 
-The text of the cards goes to your private dashboard with the project. The real records
-are data: they stay on the machine unless it is turned on there,
-`useml monitor examples on` (see [monitor.md](monitor.md)).
+The text of the cards goes to your private dashboard with the project, with the real
+records unless this machine turns them off, `useml monitor examples off` (see
+[monitor.md](monitor.md)).
 
 ## Preparation, and when it runs again
 

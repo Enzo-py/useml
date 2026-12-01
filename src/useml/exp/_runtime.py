@@ -219,6 +219,7 @@ def execute(folder) -> None:
 
     write_state(folder, status=RUNNING, pid=os.getpid(), runtime_pid=os.getpid(),
                 host=platform.node(), started=time.time(), error=None, step=None,
+                python=sys.executable,
                 step_progress=None, name=spec.get("name", folder.name), crash=None)
     (folder / "crash.txt").unlink(missing_ok=True)
     cache: dict = {}

@@ -404,6 +404,32 @@ def _public(project: dict) -> dict:
 MAX_EXAMPLES_PER_PUSH = 2 * 1024 * 1024    # bytes of example previews in one push
 
 
+def project_pythons(config: dict) -> dict:
+    """{project folder: the Python of the project} — the one that last wrote its cards,
+    else the one its latest experience ran with; only those that exist."""
+    from ..datasets._cards import python_of
+
+    roots = experience_roots(config)
+    found: dict = {}
+    latest: dict = {}
+    for experience, project in _reported(config, roots):
+        if not project or not project.get("folder"):
+            continue
+        folder = project["folder"]
+        state = experience.state or {}
+        python = state.get("python")
+        when = state.get("started") or 0
+        if python and when >= latest.get(folder, -1):
+            latest[folder], found[folder] = when, python
+        found.setdefault(folder, None)
+    out = {}
+    for folder, python in found.items():
+        chosen = python_of(folder) or python
+        if chosen and Path(chosen).exists():
+            out[folder] = chosen
+    return out
+
+
 def pending_examples(config: dict, sent: set) -> dict:
     """{hash: preview} of the projects' dataset examples not sent yet — only with the group
     "examples". Texts are masked like the rest; images are not text and are left whole."""

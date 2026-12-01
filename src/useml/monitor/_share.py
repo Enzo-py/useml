@@ -58,12 +58,13 @@ GROUPS = {
     "code": "OFF BY DEFAULT. The source of the blocks declared with @useml.block (300 lines "
             "at most each), sent once per version, kept in the private dataset; the "
             "dashboard shows it when a block is opened",
-    "examples": "OFF BY DEFAULT. A few real records of each dataset of a project, as its "
-                "driver's card shows them (image thumbnails, texts cut short, shapes of "
-                "arrays), sent once each, kept in the private dataset; the dashboard shows "
-                "them on the dataset's card",
+    "examples": "A few real records of each dataset of a project, as its driver's card "
+                "shows them (image thumbnails, texts cut short, shapes of arrays), sent once "
+                "each, kept in the private dataset; the dashboard shows them on the dataset's "
+                "card. On by default: `[monitor] examples = false` (useml monitor examples off) "
+                "keeps them on the machine",
 }
-OPT_IN = ("code", "examples")
+OPT_IN = ("code",)
 DEFAULT_SHARE = [group for group in GROUPS if group not in OPT_IN]
 
 
@@ -77,6 +78,11 @@ def settings() -> dict:
         raise ValueError(f"[monitor] share: unknown groups {unknown}; known: {list(GROUPS)}")
     if share and "status" not in share:
         share = ["status", *share]           # nothing can be shown without it
+    # The examples follow their own switch, on unless `examples = false` (a share list
+    # written before they existed does not name them).
+    share = [g for g in share if g != "examples"]
+    if bool(table.get("examples", True)):
+        share.append("examples")
     return {
         "space": table.get("space"),
         "url": table.get("url"),
