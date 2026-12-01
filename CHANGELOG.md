@@ -5,6 +5,24 @@ tag (`v2.7.0`) and a release on [PyPI](https://pypi.org/project/useml/#history).
 
 "To do" lists what a version asks of you after `pip install -U "useml[monitor]"`.
 
+## 2.8.0 — 2026-12-01
+
+Steps run again when you say so; dicts followed again.
+
+- `revision=` on an experience (`exp.experience(name, revision=2)`) or on a step
+  (`e.step(train, model, revision=2)`) is part of the fingerprint: raise it after a change
+  of code that matters, and those steps (and the steps that read them) run again, once.
+  Without it, fingerprints are unchanged.
+- `useml exp rerun <name> [step]` (or `exp.open(name).rerun(step)`): a step and the steps
+  that read it run again, once, even if the declaration did not change. Former folders
+  are set aside as `steps/<name>.stale-<date>`, never deleted.
+- When a finished step is skipped although its function's code changed, the log says how
+  to run it again.
+- Fixed (since 2.7.0): a dict returned by a block was no longer followed, so a list of
+  records made by a block (`collate([prepare(x) for x in batch])` with dicts) drew no
+  arrow. The error was dropped silently; useml's tests now run with
+  `USEML_STRICT_BLOCKS=1`, which raises such errors instead.
+
 ## 2.7.0 — 2026-12-01
 
 Data followed through lists and dicts, examples from a step, shared repeats.

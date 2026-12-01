@@ -189,7 +189,7 @@ def _wrap_init(kind) -> None:
             try:
                 _born(self, kind, original, args, kwargs)
             except Exception:                                      # noqa: BLE001 - never fail user code
-                pass
+                _quiet()
 
     kind.__init__ = __init__
 
@@ -375,7 +375,7 @@ def _follow(function, method: str, kind):
             try:
                 state.inputs(node, signature, args, kwargs, skip_self=kind is not None)
             except Exception:                                      # noqa: BLE001
-                pass
+                _quiet()
         state.stack.append(key)
         try:
             result = function(*args, **kwargs)
@@ -385,12 +385,13 @@ def _follow(function, method: str, kind):
             try:
                 state.produced(node, method, result, signature)
             except Exception:                                      # noqa: BLE001
-                pass
+                _quiet()
             if "example" not in node and _classes.get(node["_target"], {}).get("example"):
                 try:
                     state.example(node, method, signature, args, kwargs, result, skip_self=kind is not None)
                 except Exception:                                  # noqa: BLE001 - never fail user code
                     node["example"] = None
+                    _quiet()
         return result
 
     wrapper._useml_followed = True
@@ -518,7 +519,7 @@ class _Recording:
                 found.setdefault((source[0], source[3]), source)
         return list(found.values())
 
-    def _gathered(self, node, result, label: str) -> None:
+    def _gathered(self, node, result, label: str, method: str) -> None:
         """A block that returns a dict, a list or a tuple made of what its inner blocks
         returned (`{"hidden": h, "score": self.scorer(h)}`): an arrow from each inner block
         to the block's output, labelled with its key. Those values are then not outputs of
@@ -561,7 +562,7 @@ class _Recording:
         made[method] = label or ("out" if method in ("forward", "__call__") else method)
         if len(node["outputs"]) < 16:
             node["outputs"].setdefault(made[method], _typed(result, hint))
-        self._gathered(node, result, made[method])
+        self._gathered(node, result, made[method], method)
         self._hold(result, node, label, method)
         if isinstance(result, tuple) and len(result) <= 8:        # its items are followed too
             for index, item in enumerate(result):
@@ -687,6 +688,15 @@ def _is_graph(value) -> bool:
 
 def _example_hash(shown: dict) -> str:
     return hashlib.sha256(json.dumps(shown, sort_keys=True, default=str).encode()).hexdigest()[:12]
+
+
+def _quiet() -> None:
+    """In an `except` of the tracing: the error is dropped (the user's code never fails
+    because of useml), unless USEML_STRICT_BLOCKS=1 (useml's own tests) raises it."""
+    import os
+
+    if os.environ.get("USEML_STRICT_BLOCKS") == "1":
+        raise
 
 
 def _state() -> _Recording | None:

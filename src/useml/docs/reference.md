@@ -135,6 +135,7 @@ printed lines ([exp.md](exp.md)).
 | `useml project phase <phase> [GLOB…]` | put steps in a phase (datasets, processing, modeling, training, evaluation, custom); no glob: back to the guess |
 | `useml config ls` / `describe <name>` / `show <name> [k=v ...]` / `find <hash>` | configs |
 | `useml exp ls` / `show` / `follow` / `log [-n N]` / `run [--no-follow]` / `stop [--now]` / `why` / `attach` / `stack` `<name>` | experiences |
+| `useml exp rerun <name> [step] [--no-follow]` | run a step and the steps that read it again (all steps without a name); former folders set aside |
 | `useml exp bundle <name> [-o DIR] [--data auto\|rows\|none] [--archive] [--checkpoints] [--partial]` | standalone archive |
 | `useml exp verify <bundle>` | check a bundle's checksums |
 
@@ -165,7 +166,9 @@ config.load_raw(...); config.describe(name); config.find(hash)
 config.create(name, obj); config.get_config(obj); config.diff(a, b)
 config.use(root, packages=[...]); config.register(cls)
 
-exp.experience(name, note="", run=True, detach=True, follow=True, gpu=None, method=None, tags=None)
+exp.experience(name, note="", run=True, detach=True, follow=True, gpu=None, method=None, tags=None, revision=None)
+e.step(fn, *args, name=None, revision=None, **kwargs)
+exp.open(name).rerun(step=None)                 # the step and what reads it, again
 exp.get("experience/step"); exp.open(name); exp.ls(); exp.running()
 exp.bundle(name, destination=None, data="auto", checkpoints=False, archive=False)
 

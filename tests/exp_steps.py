@@ -375,3 +375,30 @@ def use_network(network):
                                   "edges": [(0, 1, "next", False)]},
                     "truth": {"nodes": ["a"], "edges": []}})
     return {"accuracy": float(prediction["score"].mean()) / 100}
+
+
+@_block("prepare record", role="input")
+def prepare_record(item: int):
+    return {"values": np.full(4, float(item)), "label": item % 2}
+
+
+@_block("batch", role="input")
+def batch_records(records):
+    return np.stack([r["values"] for r in records])
+
+
+def use_records(n: int = 3):
+    return {"total": float(batch_records([prepare_record(i) for i in range(n)]).sum())}
+
+
+def counted(value: int):
+    """Writes a line each time it really runs (tests count them)."""
+    with open(os.environ["USEML_TEST_COUNTER"], "a") as handle:
+        handle.write(f"{value}\n")
+    return value
+
+
+def after(value):
+    with open(os.environ["USEML_TEST_COUNTER"], "a") as handle:
+        handle.write("after\n")
+    return value

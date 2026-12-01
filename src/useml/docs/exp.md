@@ -83,7 +83,20 @@ The command receives `USEML_EXP_NAME`, `USEML_EXP_STATUS` and `USEML_EXP_MESSAGE
 - A step whose declaration changed starts from scratch; its former folder is set aside as
   `steps/<name>.stale-<date>`, never deleted.
 - Editing a step's code does **not** rerun it (that would waste hours for a renamed
-  variable); a warning says the code changed.
+  variable); the log says when a skipped step's code changed. useml cannot tell a change
+  that matters from one that does not, and the code that changed is often not the step's
+  function but a class it imports. So you say it, in one of two ways:
+  - **`revision=`**, kept in the declaration: `exp.experience("vision/base", revision=2)`
+    for every step, or `e.step(train, model, revision=2)` for one step and the steps
+    that read it. Raise it (a number or a short text) when the change matters: those
+    steps run again, once; an interrupted run still resumes. Without `revision`, the
+    fingerprints are the same as before;
+  - **`useml exp rerun <name> [step]`** (or `exp.open(name).rerun("train")`), once: the
+    step and the steps that read it run again (all steps without a step name), even if
+    nothing in the declaration changed.
+
+  Either way, the former folders are set aside as `steps/<name>.stale-<date>`, never
+  deleted.
 - A run that failed or was stopped resumes with `e.run()` (or `useml exp run <name>`).
 
 ## Read the outputs

@@ -754,6 +754,9 @@ def _exp(args) -> int:
     if command == "run":
         entry.run(follow=not args.no_follow)
         return 0
+    if command == "rerun":
+        entry.rerun(args.step, follow=not args.no_follow)
+        return 0
     if command == "stop":
         entry.stop(now=args.now)
         return 0
@@ -1027,7 +1030,7 @@ def build_parser() -> argparse.ArgumentParser:
     exp_parser = commands.add_parser("exp", help="experiences")
     exp_commands = exp_parser.add_subparsers(dest="exp_command", required=True)
     exp_commands.add_parser("ls")
-    for command in ("show", "follow", "log", "run", "stop", "why", "attach", "stack",
+    for command in ("show", "follow", "log", "run", "rerun", "stop", "why", "attach", "stack",
                     "bundle", "verify"):
         sub = exp_commands.add_parser(command)
         sub.add_argument("name")
@@ -1039,8 +1042,11 @@ def build_parser() -> argparse.ArgumentParser:
             sub.add_argument("--partial", action="store_true")
         if command == "log":
             sub.add_argument("-n", type=int, default=40)
-        if command == "run":
+        if command in ("run", "rerun"):
             sub.add_argument("--no-follow", action="store_true")
+        if command == "rerun":
+            sub.add_argument("step", nargs="?", default=None,
+                             help="this step and the ones that read it (default: all)")
         if command == "stop":
             sub.add_argument("--now", action="store_true")
 

@@ -71,6 +71,10 @@ useml docs exp          # print one guide: quickstart, adopt, paths-and-hub, sto
   earlier `e.step(...)`, objects from `config.load(name, **overrides)`, datasets from
   `data.load(name)`, outputs from `exp.get(...)`. Never pass an object built by hand or
   modified after `config.load`; use overrides instead.
+- **A finished step is not run again when its code changes** (nor when a class it imports
+  changes). After a change that matters, raise `revision=` on the experience or on the
+  step (kept in the code), or run `useml exp rerun <name> [step]` once; never rename the
+  experience or delete its folders for that.
 - **The `with exp.experience(...)` block runs nothing.** Do not use a step's result inside
   the block (no `if result > x:`); read results after the run with `exp.get(...)`.
 - **Process datasets with `useml.data`, outside experiences**, give them a name

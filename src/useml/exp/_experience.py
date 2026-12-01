@@ -155,6 +155,32 @@ class Experience:
 
     # ── running ──────────────────────────────────────────────────────────────
 
+    def rerun(self, step: str | None = None, *, detach: bool = True, follow: bool = True,
+              gpu=None) -> "Experience":
+        """Run `step` again, and the steps that read it (all steps without `step`), even if
+        their declaration did not change: after a change of code that matters. Their former
+        folders are set aside (`steps/<name>.stale-<date>`), never deleted. For a change
+        kept in the code, prefer `revision=` in the declaration."""
+        from ._runtime import set_aside
+
+        if self.spec is None:
+            raise RuntimeError(f"{self.name}: nothing declared yet")
+        if self.status == RUNNING:
+            raise RuntimeError(f"{self.name} is running; stop it first")
+        steps = self.spec["steps"]
+        names = [s["name"] for s in steps]
+        if step is not None and step not in names:
+            raise ValueError(f"{self.name} has no step {step!r}; its steps: {', '.join(names)}")
+        redo = set(names) if step is None else {step}
+        for entry in steps:                           # and what reads them, in order
+            if set(entry.get("reads") or []) & redo:
+                redo.add(entry["name"])
+        for name in names:
+            if name in redo and self.path(name).is_dir():
+                set_aside(self.path(name))
+        _progress.note(f"{self.name}: running again {[n for n in names if n in redo]}")
+        return self.run(detach=detach, follow=follow, gpu=gpu)
+
     def run(self, *, detach: bool = True, follow: bool = True, gpu=None) -> "Experience":
         """Run the steps not done yet. Detached by default (survives the notebook)."""
         if self.spec is None:
@@ -316,14 +342,23 @@ def _alive(pid) -> bool:
     return True
 
 
+def _check_revision(value, where: str):
+    if value is None or isinstance(value, (int, str)) and not isinstance(value, bool):
+        return value
+    raise RefError(f"{where}: revision must be a number or a short text")
+
+
 # ── the `with` block ──────────────────────────────────────────────────────────
 
 class Builder:
     def __init__(self, name: str, *, note: str = "", run: bool = True, detach: bool = True,
                  follow: bool = True, gpu=None, method: str | None = None,
-                 tags: dict | None = None) -> None:
+                 tags: dict | None = None, revision=None) -> None:
         self.name = _check_name(name)
         self.note = note
+        # A REVISION is part of every step's fingerprint: raise it (1, 2, "new-loss"…) when
+        # the code changed in a way that matters, and every step runs again, once.
+        self.revision = _check_revision(revision, name)
         # The project's method this experience tries, and free labels (`{"variant": "no-aug"}`).
         # Neither changes the fingerprint: they describe, they do not compute.
         self.method = method
@@ -351,10 +386,12 @@ class Builder:
                      gpu=self.options["gpu"])
         return False
 
-    def step(self, fn, *args, name: str | None = None, **kwargs) -> StepRef:
+    def step(self, fn, *args, name: str | None = None, revision=None, **kwargs) -> StepRef:
         """Record `fn(*args, **kwargs)` as a step and return its output's reference. `fn`
         is importable (defined in a module). If it has a `ctx` parameter, it receives a
-        Context (folder, log, progress, checkpoints, should_stop)."""
+        Context (folder, log, progress, checkpoints, should_stop). `revision`: raise it when
+        the step's code (or what it imports) changed in a way that matters: the step and
+        the steps that read it run again, once."""
         if not self._open:
             raise RuntimeError("e.step(…) is only valid inside the `with` block")
         protocol = None
@@ -386,7 +423,7 @@ class Builder:
         self._steps.append({"ref": ref, "function": path, "args": declared_args,
                             "kwargs": declared_kwargs, "code": code_hash(target),
                             "arg_names": _positional_names(target, len(args)),
-                            "protocol": protocol})
+                            "protocol": protocol, "revision": _check_revision(revision, where)})
         return ref
 
     def build(self) -> Experience:
@@ -410,8 +447,11 @@ class Builder:
         for entry in self._steps:
             args, kwargs = freeze(entry["args"]), freeze(entry["kwargs"])
             upstream = steps_read([args, kwargs])
-            payload = json.dumps({"function": entry["function"], "args": args,
-                                  "kwargs": kwargs}, sort_keys=True, default=str)
+            fields = {"function": entry["function"], "args": args, "kwargs": kwargs}
+            revisions = {k: v for k, v in (("experience", self.revision), ("step", entry["revision"])) if v is not None}
+            if revisions:                   # absent when unused: older fingerprints stay valid
+                fields["revision"] = revisions
+            payload = json.dumps(fields, sort_keys=True, default=str)
             chained = payload + "|" + "|".join(fingerprints[name] for name in upstream)
             fingerprint = hashlib.sha256(chained.encode()).hexdigest()[:12]
             fingerprints[entry["ref"].name] = fingerprint
@@ -419,9 +459,11 @@ class Builder:
                           "args": args, "kwargs": kwargs, "reads": upstream,
                           "fingerprint": fingerprint, "code": entry["code"],
                           "arg_names": entry["arg_names"],
+                          **({"revision": entry["revision"]} if entry["revision"] is not None else {}),
                           **({"protocol": entry["protocol"]} if entry["protocol"] else {})})
         spec = {"format": FORMAT, "name": self.name, "note": self.note, "steps": steps,
                 "method": self.method, "tags": self.tags,
+                **({"revision": self.revision} if self.revision is not None else {}),
                 "fingerprint": hashlib.sha256("|".join(fingerprints.values()).encode())
                 .hexdigest()[:12], "declared": time.time()}
         folder = self.experience.folder

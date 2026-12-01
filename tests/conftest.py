@@ -6,6 +6,7 @@ import os
 import socket
 
 os.environ["USEML_NO_AUTO"] = "1"          # before any `import useml`
+os.environ["USEML_STRICT_BLOCKS"] = "1"    # a tracing error fails the test instead of being dropped
 
 import pytest
 

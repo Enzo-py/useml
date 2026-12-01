@@ -16,7 +16,9 @@ folder (old checkpoints would be read under the new declaration): the folder is 
 as `steps/<name>.stale-<date>`, never deleted.
 
 THE CODE of a step's function is hashed too, but only to WARN when it changed: rerunning
-hours of training for a renamed variable would be worse than a warning.
+hours of training for a renamed variable would be worse than a warning. To redo steps
+after a change that matters: `revision=` on the experience or on a step (part of the
+fingerprint), or `useml exp rerun <name> [step]` once.
 """
 from __future__ import annotations
 
@@ -199,6 +201,26 @@ def _set_aside_if_stale(step_dir: Path, fingerprint: str) -> Path | None:
             continue
     if previous is None or previous == fingerprint:
         return None
+    return set_aside(step_dir)
+
+
+def _changed_hint(folder: Path, spec: dict, step: dict) -> str:
+    """When the code of a skipped step's function changed since it ran: how to redo it."""
+    try:
+        done = json.loads((folder / "steps" / step["name"] / "done.json").read_text())
+        function = resolve_function(step["function"])
+        current = code_hash(getattr(function, "target", function))
+    except Exception:                                              # noqa: BLE001 - only a hint
+        return ""
+    if not done.get("code") or not current or current == done["code"]:
+        return ""
+    return (f" (its code changed since it ran; to run it again: revision= in the declaration, "
+            f"or useml exp rerun {spec.get('name', folder.name)} {step['name']})")
+
+
+def set_aside(step_dir: Path) -> Path:
+    """Rename a step's folder `<name>.stale-<date>`: kept, never deleted, and the step runs
+    again from scratch."""
     stamp = time.strftime('%Y%m%d-%H%M%S')
     stale = step_dir.with_name(f"{step_dir.name}.stale-{stamp}")
     suffix = 1
@@ -239,7 +261,7 @@ def execute(folder) -> None:
                 raise StopRequested(f"stopped on request before step {name!r}")
             step_dir = folder / "steps" / name
             if is_done(folder, name, fingerprint):
-                print(f"[experience] {name}: already done, skipped", flush=True)
+                print(f"[experience] {name}: already done, skipped{_changed_hint(folder, spec, step)}", flush=True)
                 done_steps.append(name)
                 write_state(folder, steps_done=done_steps)
                 continue

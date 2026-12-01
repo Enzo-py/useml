@@ -852,3 +852,43 @@ def test_block_options_are_part_of_its_version():
     text = _options_text({"role": "encoder", "example": steps._shown})
     assert "encoder" in text and "def _shown" in text               # a function: its source
     assert _class_info(steps.Trunk)["code"] != _class_info(steps.Scorer)["code"]
+
+
+def test_a_list_of_dicts_is_followed(project):
+    """Records (dicts) made by a block, given as a list to another block: an arrow."""
+    from useml.exp._blocks import read
+
+    with exp.experience("wide/d3", detach=False) as e:
+        e.step(steps.use_records, 3, name="data")
+    arrows = {(f["from"], f["to"]) for f in read(exp.open("wide/d3").path("data"))["flow"]}
+    assert ("prepare record", "batch") in arrows
+    assert ("prepare record", "output:prepare record") not in arrows
+
+
+def test_revision_and_rerun_run_steps_again(project, tmp_path, monkeypatch):
+    counter = tmp_path / "count.txt"
+    monkeypatch.setenv("USEML_TEST_COUNTER", str(counter))
+    runs = lambda: counter.read_text().split() if counter.exists() else []   # noqa: E731
+
+    def declare(revision=None, step_revision=None):
+        with exp.experience("wide/rev", detach=False, revision=revision) as e:
+            first = e.step(steps.counted, 1, name="first", revision=step_revision)
+            e.step(steps.after, first, name="second")
+
+    declare()
+    assert runs() == ["1", "after"]
+    declare()                                                   # same declaration: skipped
+    assert runs() == ["1", "after"]
+    declare(step_revision=2)                                    # the step and what reads it
+    assert runs() == ["1", "after", "1", "after"]
+    declare(revision="b", step_revision=2)                      # the whole experience
+    assert len(runs()) == 6
+    exp.open("wide/rev").rerun("second", detach=False)         # once, by hand
+    assert runs()[-1] == "after" and len(runs()) == 7
+    from useml.cli import build_parser
+    parsed = build_parser().parse_args(["exp", "rerun", "wide/rev", "second"])
+    assert parsed.exp_command == "rerun" and parsed.step == "second"
+    folder = exp.open("wide/rev").folder / "steps"
+    assert any(p.name.startswith("second.stale-") for p in folder.iterdir())   # set aside, kept
+    with pytest.raises(ValueError, match="no step"):
+        exp.open("wide/rev").rerun("missing")
