@@ -34,6 +34,7 @@ dependencies = [
 [project.urls]
 Homepage = "https://github.com/Enzo-py/useml"
 "Bug Tracker" = "https://github.com/Enzo-py/useml/issues"
+Changelog = "https://github.com/Enzo-py/useml/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 hf = ["huggingface_hub>=0.20"]

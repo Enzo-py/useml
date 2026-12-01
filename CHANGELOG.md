@@ -1,0 +1,200 @@
+# Changelog
+
+What changed in each version of useml, the most recent first. Each version is also a git
+tag (`v2.7.0`) and a release on [PyPI](https://pypi.org/project/useml/#history).
+
+"To do" lists what a version asks of you after `pip install -U "useml[monitor]"`.
+
+## 2.7.0 — 2026-12-01
+
+Data followed through lists and dicts, examples from a step, shared repeats.
+
+- A block that returns a dict (or a tuple) made of what its inner blocks returned:
+  `return {"hidden": h, "score": self.scorer(h)}` draws an arrow from each inner block to
+  the block's output, labelled with its key. Those values are no longer outputs of the
+  step. A value taken out of that dict later comes from the block that returned it.
+- A list (or a dict) of values made by a block, given at once to another block, is
+  followed: `collate([prepare(x) for x in batch])` draws `prepare → collate`.
+- `useml.example(input=..., output=...)`, called in a step, shows what the blocks'
+  arguments do not hold (the truth next to the prediction) at the ends of the figure.
+- In a graph example, a node `{"label": "Bob", "ok": False}` or an edge
+  `(0, 1, "follows", True)` is drawn green (right) or red (wrong).
+- `@useml.block(repeat=3, shared=True)`: the same weights applied again, drawn as one box
+  with a loop, instead of a stack of distinct layers.
+- Fixed: the settings of a block inside another one counted in the step that called
+  them, not in the step that built their parent (`train.encoder.layers` next to
+  `build.network.encoder_layers`). They now count where their parent was built.
+- Fixed: two runs of one declaration with different block code were merged into one row
+  "×2"; the figure could show the older one. The options of `block` (`role`, `repeat`,
+  the `example` function…) are now part of its version, and the figure shows the latest
+  run.
+- The figure fits the width of the page; its export keeps its real size.
+
+To do: the options of a block change its version once (the figure's options only).
+
+## 2.6.0 — 2026-12-01
+
+A figure of the blocks, ready for a paper.
+
+- Each step's declared blocks are drawn as a figure: inputs on the left, blocks in the
+  order the data goes through them, outputs on the right, the main path in bold, the
+  name and shape of each value on its arrow. A block that holds all the others is opened
+  and drawn as a frame. Export as SVG or PNG, and a caption to copy.
+- New options of `@useml.block`: `role` (colour and tag), `tools` (a tray of tools under
+  the block), `repeat` (a stack marked ×N, or the name of the setting that holds N),
+  `example` (a real input and output at both ends), `figure=False`.
+- Previews show image tensors (3×H×W, H×W×3, or a batch: the first one) as thumbnails,
+  and graphs (`{"nodes": [...], "edges": [...]}`) as graphs.
+- The examples kept by blocks travel like dataset examples: only with the share group
+  `examples`, each once.
+
+## 2.5.0 — 2026-12-01
+
+Examples on by default, cards refreshed by the agent.
+
+- The agent reads its share settings again at each push: `useml monitor examples|code
+  on|off` apply without a restart.
+- Real records of the datasets are sent by default; `useml monitor examples off` keeps
+  them on the machine.
+- The agent reads the dataset cards again, in the project's own Python, when they are
+  more than an hour old.
+
+To do: restart the agent once (`useml monitor stop`, then `useml monitor start`).
+
+## 2.4.0 — 2026-12-01
+
+Declared score patterns.
+
+- `useml project scores add "report.{benchmark}/{task}.{metric}"` says which result keys
+  are benchmark scores instead of guessing. Other `{names}` become settings of the score;
+  a key no pattern fits is not a score. `useml project scores check` shows what each
+  pattern takes and what is left.
+- The patterns apply to the runs already kept.
+
+## 2.3.0 — 2026-11-30
+
+A benchmark holds its tasks.
+
+- Scores `news/search` and `news/topic` are the benchmark `news` with two tasks: one tile
+  per benchmark, its tasks listed with their best score, a page with one row per model.
+- `useml info bench <p> <benchmark>` puts its tasks side by side.
+
+## 2.2.0 — 2026-11-30
+
+A dataset's card lives in its driver, with real records.
+
+- `ds.load(name).card` returns the driver's card, completed with its size and a few real
+  records. `ds.Card` gains `kind`, `use`, `size` and `examples`.
+- `useml project cards` writes the cards of the project's datasets for the dashboard.
+- Real records become small previews (thumbnails, short texts, array shapes) and leave
+  the machine only with the share group `examples`, each once.
+
+## 2.1.0 — 2026-11-30
+
+Cards for datasets and benchmarks.
+
+- `useml project card <name>`: what a dataset or a benchmark is (description, use, kind,
+  size, example, task, main metric, licence). The dashboard draws them in colour.
+- `useml project not-bench add <glob>` sets apart result groups that are not benchmarks.
+
+## 2.0.0 — 2026-11-29
+
+The blocks of a method, declared in the code.
+
+- `@useml.block` on a class or a function declares a part of the method. useml records,
+  per step, how values flow between blocks, their types, each block's `__init__`
+  settings (as factors), its doc and the hash of its source.
+- The dashboard draws the flow, a block's versions with the best score of each mix of
+  versions, and its source and diff. The source leaves a machine only with
+  `useml monitor code on` (off by default).
+- Declared protocols: every model evaluated alike, in one table.
+- `useml info protocol`, `useml info code`; MCP tools `useml_protocol`, `useml_code`.
+
+Breaking: a model's classes are no longer hashed one by one; declare the parts that
+matter with `@useml.block`.
+
+## 1.9.1 — 2026-11-28
+
+- Benchmarks as a grid of tiles; a step's components as tiles; a model drawn as nested
+  blocks, its width following its size.
+
+## 1.9.0 — 2026-11-28
+
+- When a step returns a PyTorch module, the run records its tree of blocks (names,
+  classes, parameter counts, dimensions; repeats folded). The schema and `useml info`
+  show it.
+
+## 1.8.0 — 2026-11-28
+
+- Method pages draw the method: data → steps and their components → benchmarks. What
+  varies across runs is coloured; a chosen run fills the boxes with its values.
+
+## 1.7.0 — 2026-11-28
+
+- An ablation table that reads like a paper's (✓/× components, scores by benchmark and
+  metric, best in bold), exported as LaTeX or Markdown.
+- Benchmarks read from result keys or run names, each with its sheet.
+
+## 1.6.1 — 2026-11-27
+
+- A readable ablation map: runs split into families, at most 8 factor columns, identical
+  columns merged.
+
+## 1.6.0 — 2026-11-27
+
+- A method's Evolution: each run's main result, the best so far, what each new best
+  changed. Reports of any size read as a searchable table. `useml monitor resend`.
+
+## 1.5.0 — 2026-11-27
+
+- `useml info`: machines, runs and projects as short text, for people and AI assistants.
+- `useml mcp`: the same views as read-only MCP tools.
+- The machine identifier no longer changes with the network.
+
+## 1.4.1 — 2026-11-26
+
+- Project pages show the runs going on now. `useml monitor stop` then `start` works
+  right away.
+
+## 1.4.0 — 2026-11-26
+
+- `useml project init` proposes a `[project]` from the experiences that exist; commands
+  edit it line by line.
+- Live curves without `ctx`: tqdm postfix, printed `name=value` lines.
+
+## 1.3.0 — 2026-11-26
+
+- Projects declared in the repository: every finished run kept with its factors and
+  results; the dashboard shows versions, an ablation map, correlations and curves.
+- `useml check` gives the command that fixes each problem.
+
+## 1.2.0 — 2026-11-26
+
+- `useml.monitor`: a private Hugging Face Space as dashboard, fed by one agent per
+  machine (outgoing connections only, configurable sharing, paths masked).
+- `useml settings`.
+
+## 1.1.0 — 2026-11-18
+
+- `useml.datasets`: dataset drivers, declared once, prepared once, loaded by name.
+
+## 1.0.2 — 2026-11-18
+
+- The documentation is installed with the package: `useml docs [topic]`, and a
+  `SKILL.md` for AI coding assistants.
+
+## 1.0.1 — 2026-11-18
+
+A full rewrite: six modules that each import on their own.
+
+- `paths`: one cache root per machine. `hub`: one gate for downloads. `store`: a
+  key/value cache with a disk budget. `data`: datasets processed once, loaded by name.
+  `config`: YAML trees of constructors. `exp`: experiences run in the background.
+- `useml init` and `useml check`.
+
+Breaking: the 0.x API (vault, sessions, template trainer) is gone.
+
+## 0.0.1 – 0.3.2 — 2026-04-23 to 2026-05-11
+
+An earlier design (a vault of code snapshots, sessions, a template trainer), replaced by
+1.0. Not compatible with 1.x.
