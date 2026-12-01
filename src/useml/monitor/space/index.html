@@ -237,7 +237,7 @@
   .seg-btn.on { background: var(--accent); color: var(--on-accent); }
   .figure-tools .grow { flex: 1; }
   .figure-box { overflow-x: auto; background: #ffffff; border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
-  .figure-box svg { display: block; max-width: none; }
+  .figure-box svg { display: block; width: 100%; height: auto; }
   .figure-caption { font-size: 13px; color: var(--muted); margin: 8px 2px 4px; line-height: 1.5; }
   .inline-label { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); }
   .method-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); }
@@ -1378,7 +1378,9 @@ function pageRuns() {
   // One row per (experience, declaration): identical repeats are counted ("×3").
   const groups = new Map();
   for (const r of [...projectPage.runs].sort((a, b) => (a.ended || 0) - (b.ended || 0))) {
-    const id = `${r.experience}|${r.run || r.id}`;
+    // Same declaration but other code in its blocks: not a repeat (the code changed).
+    const codes = [...new Set((r.steps || []).flatMap((st) => Object.values(st.blocks?.blocks || {}).map((b) => b.code).filter(Boolean)))].sort().join(",");
+    const id = `${r.experience}|${r.run || r.id}|${codes}`;
     groups.set(id, {...r, key: r.id, times: (groups.get(id)?.times || 0) + 1});
   }
   const kept = [...groups.values()].sort((a, b) => (b.ended || 0) - (a.ended || 0));
@@ -2387,13 +2389,15 @@ function figureVisual(f) {
     const n = f.nodes.length, w = W + 30, h = n > 6 ? 150 : 115, cx = w / 2, cy = h / 2, rx = w / 2 - 24, ry = h / 2 - 14;
     const at = f.nodes.map((_, i) => n === 1 ? [cx, cy] : [cx + rx * Math.cos(2 * Math.PI * i / n - Math.PI / 2), cy + ry * Math.sin(2 * Math.PI * i / n - Math.PI / 2)]);
     return {w, h, draw: (x, y) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="#fafafa" stroke="#e5e7eb"/>` +
-      f.edges.map(([a, b, label]) => {
+      f.edges.map(([a, b, label, ok]) => {
         const [x1, y1] = at[a], [x2, y2] = at[b];
-        return `<line x1="${x + x1}" y1="${y + y1}" x2="${x + x2}" y2="${y + y2}" stroke="#9ca3af" stroke-width="1"/>` +
+        const color = ok === true ? "#16a34a" : ok === false ? "#dc2626" : "#9ca3af";
+        return `<line x1="${x + x1}" y1="${y + y1}" x2="${x + x2}" y2="${y + y2}" stroke="${color}" stroke-width="${ok === undefined ? 1 : 1.6}"${ok === false ? ' stroke-dasharray="3 2"' : ""}/>` +
           (label ? `<text x="${x + (x1 + x2) / 2}" y="${y + (y1 + y2) / 2 - 2}" font-size="8" text-anchor="middle" fill="#6b7280" stroke="#fafafa" stroke-width="3" paint-order="stroke">${esc(label)}</text>` : "");
       }).join("") +
-      at.map(([px, py], i) => `<circle cx="${x + px}" cy="${y + py}" r="4" fill="#4f46e5"/><text x="${x + px}" y="${y + py - 7}" font-size="9" text-anchor="middle" fill="#111827" stroke="#fafafa" stroke-width="3" paint-order="stroke">${esc(f.nodes[i])}</text>`).join("") +
-      (f.count && f.count[0] > n ? `<text x="${x + w - 4}" y="${y + h - 4}" font-size="8" text-anchor="end" fill="#9ca3af">${n} of ${f.count[0]} nodes</text>` : "")};
+      at.map(([px, py], i) => `<circle cx="${x + px}" cy="${y + py}" r="4" fill="${f.marks?.[i] === true ? "#16a34a" : f.marks?.[i] === false ? "#dc2626" : "#4f46e5"}"/><text x="${x + px}" y="${y + py - 7}" font-size="9" text-anchor="middle" fill="#111827" stroke="#fafafa" stroke-width="3" paint-order="stroke">${esc(f.nodes[i])}</text>`).join("") +
+      (f.count && f.count[0] > n ? `<text x="${x + w - 4}" y="${y + h - 4}" font-size="8" text-anchor="end" fill="#9ca3af">${n} of ${f.count[0]} nodes</text>` : "") +
+      (f.marks || f.edges.some((e) => e.length > 3) ? `<text x="${x + 4}" y="${y + h - 4}" font-size="8"><tspan fill="#16a34a">● right</tspan><tspan fill="#dc2626">  ● wrong</tspan></text>` : "")};
   }
   const lines = f.kind === "list" ? f.items.slice(0, 4).flatMap((i) => wrapText(`• ${i}`, 10.5, W - 14, 2)).slice(0, 6).concat(f.count > 4 ? [`… ${f.count} in all`] : [])
     : wrapText(f.text || "", 10.5, W - 14, f.kind === "value" ? 2 : 5, f.kind === "value" ? FIG_MONO : FIG_FONT);
@@ -2469,7 +2473,8 @@ function figureSvg(mine, scope, opts, shown, frame = null) {
     for (const t of n.tools) { if (row.length && rowW + t.w + 6 > n.w - 16) { n.toolRows.push(row); row = []; rowW = 0; } row.push(t); rowW += t.w + 6; }
     if (row.length) n.toolRows.push(row);
     n.trayH = n.toolRows.length ? 22 + n.toolRows.length * 24 : 0;
-    n.total = n.h + (n.trayH ? n.trayH + 22 : 0) + (b.repeat ? 6 : 0);
+    n.total = n.h + (n.trayH ? n.trayH + 22 : 0) + (b.repeat ? 6 : 0) + (b.repeat && b.shared ? 18 : 0);
+    n.above = b.repeat && b.shared ? 18 : 0;
   }
   // ── columns, left to right; the gap fits the labels of the arrows between them ──
   const columns = [];
@@ -2491,7 +2496,7 @@ function figureSvg(mine, scope, opts, shown, frame = null) {
   const top = frame ? 58 : 20;
   cols.forEach((col) => {
     let y = top + (height - (col.reduce((s, n) => s + n.total, 0) + (col.length - 1) * 34)) / 2;
-    for (const n of col) { n.y = y; y += n.total + 34; }
+    for (const n of col) { n.y = y + (n.above || 0); y += n.total + 34; }
   });
   // ── the main path: the longest from an input to an output, through the most blocks ──
   const order = [...nodes.values()].sort((a, b) => level[a.id] - level[b.id]);
@@ -2539,12 +2544,17 @@ function figureSvg(mine, scope, opts, shown, frame = null) {
     }
     const b = blocks[n.name] || {}, [fill, stroke, ink] = roleColors(b.role);
     const g = [];
-    if (b.repeat) for (const d of [8, 4]) g.push(`<rect x="${n.x + d}" y="${n.y + d}" width="${n.w}" height="${n.h}" rx="10" fill="${fill}" stroke="${stroke}" stroke-opacity=".5"/>`);
+    if (b.repeat && !b.shared) for (const d of [8, 4]) g.push(`<rect x="${n.x + d}" y="${n.y + d}" width="${n.w}" height="${n.h}" rx="10" fill="${fill}" stroke="${stroke}" stroke-opacity=".5"/>`);
     g.push(`<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="10" fill="${fill}" stroke="${stroke}" stroke-width="1.5"/>`);
     if (b.role) g.push(`<text x="${n.x + 12}" y="${n.y + 17}" font-size="9" font-weight="700" letter-spacing=".08em" fill="${stroke}">${esc(b.role.toUpperCase())}</text>`);
     g.push(`<text x="${n.x + 12}" y="${n.y + 36}" font-size="14" font-weight="700" fill="${ink}">${esc(n.name)}</text>`);
+    if (b.repeat && b.shared) {
+      // the same weights again: an arrow that leaves the box and comes back into it
+      const lx = n.x + n.w - 34, ty = n.y;
+      g.push(`<path d="M${lx + 18},${ty} C${lx + 18},${ty - 22} ${lx - 6},${ty - 22} ${lx - 6},${ty - 1}" fill="none" stroke="${stroke}" stroke-width="1.5" marker-end="url(#fig-side)"/>`);
+    }
     if (b.repeat) {
-      const t = `×${b.repeat}`, w = textWidth(t, 11, 700) + 12;
+      const t = `×${b.repeat}${b.shared ? " shared" : ""}`, w = textWidth(t, 11, 700) + 12;
       g.push(`<rect x="${n.x + n.w - w - 8}" y="${n.y + 7}" width="${w}" height="18" rx="9" fill="${stroke}"/><text x="${n.x + n.w - 8 - w / 2}" y="${n.y + 20}" font-size="11" font-weight="700" text-anchor="middle" fill="#ffffff">${esc(t)}</text>`);
     }
     let y = n.y + 52;
@@ -2561,9 +2571,9 @@ function figureSvg(mine, scope, opts, shown, frame = null) {
           const [kf, ks, ki] = roleColors(k.b.role), x0 = kx + (cw - k.w) / 2;
           where[k.name] = [x0, ky, k.w];
           g.push(`<g data-scope="${esc(k.name)}" style="cursor:pointer"><title>${esc(`${k.name}${k.b.doc ? ` · ${k.b.doc}` : ""}${k.inner ? `\n${k.inner} inside: click to open` : ""}`)}</title>` +
-            (k.b.repeat ? `<rect x="${x0 + 3}" y="${ky + 3}" width="${k.w}" height="32" rx="7" fill="${kf}" stroke="${ks}" stroke-opacity=".5"/>` : "") +
+            (k.b.repeat && !k.b.shared ? `<rect x="${x0 + 3}" y="${ky + 3}" width="${k.w}" height="32" rx="7" fill="${kf}" stroke="${ks}" stroke-opacity=".5"/>` : "") +
             `<rect x="${x0}" y="${ky}" width="${k.w}" height="32" rx="7" fill="${kf}" stroke="${ks}"/><text x="${x0 + k.w / 2}" y="${ky + 20}" font-size="11" font-weight="600" text-anchor="middle" fill="${ki}">${esc(k.name)}</text>` +
-            (k.b.repeat ? `<text x="${x0 + k.w - 4}" y="${ky + 10}" font-size="8" font-weight="700" text-anchor="end" fill="${ks}">×${esc(k.b.repeat)}</text>` : "") + `</g>`);
+            (k.b.repeat ? `<text x="${x0 + k.w - 4}" y="${ky + 10}" font-size="8" font-weight="700" text-anchor="end" fill="${ks}">${k.b.shared ? "↻" : ""}×${esc(k.b.repeat)}</text>` : "") + `</g>`);
           ky += 40;
         }
         kx += cw + 22;
@@ -2645,9 +2655,11 @@ function figureExamples(mine, scope, frame = null) {
       if (!byBlock.has(name)) byBlock.set(name, {hash, ids: []});
       if (!byBlock.get(name).ids.includes(id)) byBlock.get(name).ids.push(id);
     }
+    const all = [...new Set(io.map((e) => side === "input" ? e.from : e.to))];
+    const step = mine.example?.[side];                // useml.example(...) in the step: first
+    if (step && all.length) { wanted.push({side, hash: step, ids: all}); continue; }
     for (const {hash, ids} of byBlock.values()) wanted.push({side, hash, ids});
     const own = frame && blocks[frame]?.example?.[side];
-    const all = [...new Set(io.map((e) => side === "input" ? e.from : e.to))];
     if (own && all.length && !byBlock.size) wanted.push({side, hash: own, ids: all});
   }
   return wanted;
@@ -2671,7 +2683,7 @@ function download(name, blob) {
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
-function figurePanel(stepName, mine, scope, setScope) {
+function figurePanel(stepName, mine, scope, setScope, source = null) {
   // The figure of the blocks of one step (at the scope opened), its options and its exports.
   mapState.figure ||= {docs: true, types: true, settings: false, example: true, legend: true};
   const opts = mapState.figure;
@@ -2688,6 +2700,7 @@ function figurePanel(stepName, mine, scope, setScope) {
     const shown = opts.example ? await figureFields(wanted, known) : {};
     current = figureSvg(mine, drawn, opts, shown, frame);
     box.innerHTML = current.svg;
+    box.querySelector("svg").style.maxWidth = `${Math.ceil(current.width)}px`;   // fits the page; never larger than drawn
     box.querySelectorAll("[data-scope]").forEach((g) => g.addEventListener("click", () => setScope(g.getAttribute("data-scope"))));
     const docs = [...(frame ? [frame] : []), ...current.order].filter((n) => mine.blocks[n]?.doc).map((n) => `${n}: ${mine.blocks[n].doc.replace(/`/g, "").replace(/\.$/, "")}.`);
     caption.textContent = `${drawn ? `Inside “${drawn}”` : `The blocks of step “${stepName}”`}, from the inputs (left) to the outputs (right); the bold arrows follow the main path of the data. ${docs.join(" ")}`.trim();
@@ -2717,6 +2730,7 @@ function figurePanel(stepName, mine, scope, setScope) {
       el("button", {class: "btn small", onclick: () => current && png()}, "PNG"),
       el("button", {class: "btn small", onclick: (e) => { navigator.clipboard?.writeText(caption.textContent); e.target.textContent = "copied"; }}, "copy caption")),
     box, caption,
+    source ? el("div", {class: "tiny faint"}, source) : null,
     missing ? el("div", {class: "tiny muted"}, `${missing} example${missing > 1 ? "s" : ""} kept on the machine, not shared: `, el("code", {}, "useml monitor examples on"), " there.") : null,
     !Object.values(mine.blocks).some((b) => b.role || b.tools || b.repeat || b.example) ? el("div", {class: "tiny muted", style: {marginTop: "4px"}},
       "More in the figure: ", el("code", {}, '@useml.block("name", role="encoder", tools=[…], repeat="layers", example=True)'), " — see “The figure” in the docs (projects.md).") : null);
@@ -2862,6 +2876,8 @@ function blockPanels(stepName, model, selected, bestRun) {
           bestAmong(picked) ? [`, best ${main} `, el("b", {}, number(scoreOf(bestAmong(picked)))), " (", el("a", {href: `#/run/${encodeURIComponent(projectPage.project.name)}/${bestAmong(picked).id}`}, shortName(bestAmong(picked).experience)), ")"] : ", no score yet")
       : el("span", {class: "warn-text"}, " → never run: no score for this mix yet"),
     el("a", {href: "#", onclick: (e) => { e.preventDefault(); mapState.blockPick[view.method] = {}; renderProjectsView(); }}, "clear")) : null;
+  // The figure shows the method as it is now: the latest run (or the mix of versions picked).
+  const figureRun = Object.keys(picks).length ? null : [...withBlocks].sort((a, b) => (b.ended || 0) - (a.ended || 0))[0] || null;
   mapState.blockMode ||= {};
   const mode = mapState.blockMode[stepName] || "figure";
   const modeTabs = el("span", {class: "seg"}, [["figure", "figure"], ["details", "versions and settings"]].map(([m, text]) =>
@@ -2871,7 +2887,8 @@ function blockPanels(stepName, model, selected, bestRun) {
     mode === "details" ? mixBar : null,
     crumbs.length ? el("div", {class: "toolbar"}, el("a", {href: "#", onclick: (e) => { e.preventDefault(); mapState.blockScope[scopeKey] = null; renderProjectsView(); }}, stepName),
       crumbs.map((c) => [" › ", el("a", {href: "#", onclick: (e) => { e.preventDefault(); mapState.blockScope[scopeKey] = c; renderProjectsView(); }}, c)])) : null,
-    mode === "figure" ? figurePanel(stepName, mine, scope, (name) => { mapState.blockScope[scopeKey] = name; renderProjectsView(); }) : [wrap,
+    mode === "figure" ? figurePanel(stepName, figureRun ? blocksOf(figureRun, stepName) : mine, scope, (name) => { mapState.blockScope[scopeKey] = name; renderProjectsView(); },
+      figureRun ? `drawn from the latest run, ${shortName(figureRun.experience)}${figureRun.ended ? `, ${ago(Date.now() / 1000 - figureRun.ended)}` : ""}` : null) : [wrap,
     el("div", {class: "tiny muted", style: {marginTop: "6px"}}, "An arrow carries a value from the block that made it to the argument that took it; → in, ← out, with their types. Colored: a setting or the code differs across runs (hover: values tried); outlined: differs from the best run. The chips v1, v2… pick a version of a block, with the best score of the runs that used it with your other picks (— never run). “code vN”: its source and what changed."),
     open ? codePanel(open, (across[open.block]?.used) || [], best.blocks?.[open.block]?.code) : null])];
 }

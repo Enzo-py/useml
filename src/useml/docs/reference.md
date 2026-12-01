@@ -170,5 +170,6 @@ exp.get("experience/step"); exp.open(name); exp.ls(); exp.running()
 exp.bundle(name, destination=None, data="auto", checkpoints=False, archive=False)
 
 @useml.block(name=None, doc=None, outputs=None, methods=None,
-             role=None, tools=None, repeat=None, example=None, figure=True)   # see projects.md
+             role=None, tools=None, repeat=None, shared=False, example=None, figure=True)
+useml.example(input=None, output=None)          # in a step: the ends of its figure (projects.md)
 ```

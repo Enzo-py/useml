@@ -682,19 +682,35 @@ def _blocks(experience, step: dict) -> dict | None:
     found = read(experience.path(step["name"]))         # a failed step too: it ran
     if not found:
         return None
-    return {"blocks": found.get("blocks") or {}, "flow": found.get("flow") or []}
+    out = {"blocks": found.get("blocks") or {}, "flow": found.get("flow") or []}
+    if isinstance(found.get("example"), dict):
+        out["example"] = found["example"]               # hashes; the previews travel apart
+    return out
 
 
 def block_factors(steps: list) -> dict:
     """{<step>.<block>.<setting>: value}: the settings of the declared blocks, as factors."""
     out: dict = {}
     # A block's settings belong to the step that built it (a model built in `model` and
-    # used in `evaluate` is counted once); a block built elsewhere, to its first step.
+    # used in `evaluate` is counted once); a block built elsewhere, to its first step. A
+    # block inside another one belongs where that one does: the parts of a model count
+    # with the model, even when its step ran before they were declared.
     home: dict = {}
+    parent: dict = {}
+    order = {step["name"]: index for index, step in enumerate(steps)}
     for step in steps:
         for name, block in ((step.get("blocks") or {}).get("blocks") or {}).items():
             if name not in home or (block.get("built") and not home[name][1].get("built")):
                 home[name] = (step["name"], block)
+            if block.get("inside") and name not in parent:
+                parent[name] = block["inside"]
+    for name in list(home):
+        top, seen = name, {name}
+        while parent.get(top) in home and parent[top] not in seen:
+            top = parent[top]
+            seen.add(top)
+        if order[home[top][0]] < order[home[name][0]]:
+            home[name] = (home[top][0], home[name][1])
     for name, (step_name, block) in home.items():
         for key, value in (block.get("settings") or {}).items():
             if isinstance(value, dict) and set(value) == {"$block"}:

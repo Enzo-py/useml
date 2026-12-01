@@ -56,13 +56,20 @@ ends. A few options of `block` make it say more; none is needed:
 - `tools`: what the block can call, drawn as a tray of tools under it (a list of names, or
   {name: what it does}); a block declared with `role="tool"` and called by another block
   is drawn in that tray too;
-- `repeat`: a count (`6`) or the name of the setting that holds it (`"layers"`): "× 6";
+- `repeat`: a count (`6`) or the name of the setting that holds it (`"layers"`): "× 6",
+  drawn as a stack of distinct layers; with `shared=True`, the same weights applied again
+  and again, drawn as a loop;
 - `example`: `True` keeps the first call's arguments and result as a small PREVIEW (an image
   as a thumbnail, a text cut short, a tensor as its shape); or a function
   `(inputs: dict, output) -> {"input": {...}, "output": {...}}` that says what to show (decode
   token ids to words, draw a graph as {"nodes": [...], "edges": [(0, 1, "label")]}).
   A preview is data: it leaves the machine only with the share group "examples";
 - `figure=False`: leave the block out of the figure (a helper).
+
+From a step, `useml.example(input=..., output=...)` shows what the block arguments do not
+hold: the prediction next to the truth, say. It wins over the blocks' examples at the
+ends of the figure. In a graph, a node {"label": "Bob", "ok": False} or an edge
+(0, 1, "follows", True) is drawn red (wrong) or green (right).
 
 Written per step: `steps/<step>/blocks.json` (see `write`).
 """
@@ -82,6 +89,7 @@ FORMAT = "useml-blocks/1"
 TRACED_CALLS = 400            # per step: the flow is clear long before
 MAX_TRACKED = 4000            # values followed at once, per step
 RECENT = 64                   # dicts, lists, tuples followed at once (held, not weak)
+CONTAINER_ITEMS = 32          # items of a list or dict looked into, to follow what it holds
 MAX_SETTINGS = 60             # settings kept per block
 MAX_BLOCKS = 200              # blocks kept per step
 MAX_DOC = 400                 # characters of a block's doc
@@ -97,7 +105,7 @@ _classes: dict = {}           # class or function -> {"name", "class", "code", "
 # ── declaring ─────────────────────────────────────────────────────────────────
 
 def block(name=None, *, doc=None, outputs=None, methods=None, role=None, tools=None,
-          repeat=None, example=None, figure=True):
+          repeat=None, shared=False, example=None, figure=True):
     """Declare a class or a function as a block of the method.
 
         @block                       # named after the class
@@ -115,8 +123,10 @@ def block(name=None, *, doc=None, outputs=None, methods=None, role=None, tools=N
     For the figure (see the module's doc): `role` ("encoder", "tool", … see ROLES; any
     word is accepted), `tools` (names, or {name: doc}), `repeat` (a count, or the name of a
     setting), `example` (True, or a function `(inputs, output) -> {"input", "output"}`),
-    `figure=False` to leave it out."""
-    figure_options = {"role": role, "tools": tools, "repeat": repeat, "example": example, "figure": figure}
+    `shared=True` when the repeats use the same weights (a loop), `figure=False` to leave
+    it out."""
+    figure_options = {"role": role, "tools": tools, "repeat": repeat, "shared": bool(shared),
+                      "example": example, "figure": figure}
     if callable(name) and not isinstance(name, str):          # bare @block
         return _declare(name, None, doc, outputs, methods, figure_options)
     return lambda target: _declare(target, name, doc, outputs, methods, figure_options)
@@ -143,6 +153,7 @@ def _declare(target, name, doc, outputs, methods, figure_options=None):
                         "role": str(options["role"]).lower()[:30] if options.get("role") else None,
                         "tools": _tools(options.get("tools")),
                         "repeat": options.get("repeat"),
+                        "shared": options.get("shared") or None,
                         "example": options.get("example"),
                         "figure": options.get("figure", True) is not False}
     if inspect.isclass(target):
@@ -254,10 +265,32 @@ def _class_info(target) -> dict:
         found = own_source(target)
         if found is not None:
             source, first = found
-            entry["code"] = hashlib.sha256(source.encode()).hexdigest()[:12]
+            entry["code"] = hashlib.sha256((source + _options_text(entry)).encode()).hexdigest()[:12]
             entry["source"] = {"class": entry["class"], "module": target.__module__, "line": first,
                                "lines": source.count("\n") + 1, "source": source}
     return entry
+
+
+def _options_text(entry: dict) -> str:
+    """The options of `block`, as text added to the source before hashing: changing one makes
+    a new version, even when it is given by a variable or is a function (`example=shown`:
+    its source). Empty for a block declared with a name only: its version is then the hash
+    of its source alone, as before."""
+    from ._architecture import own_source
+
+    extra = {}
+    for key in ("role", "tools", "repeat", "shared", "example", "figure"):     # the options of the figure
+        value = entry.get(key)
+        if callable(value):
+            found = own_source(value)
+            extra[key] = found[0] if found else getattr(value, "__qualname__", "function")
+        elif value not in (None, {}, True, False, ""):
+            extra[key] = value
+        elif key == "figure" and value is False:
+            extra[key] = False
+    if not extra:
+        return ""                               # no option: the version is the source's hash
+    return "\n# useml block options: " + json.dumps(extra, sort_keys=True, default=str)
 
 
 def _doc(target, declared) -> str:
@@ -379,6 +412,7 @@ class _Recording:
         self.taken: set = set()       # (node name, method) whose value a block took
         self.recent = collections.OrderedDict()   # containers held for a short while
         self.examples: dict = {}      # hash -> preview of a block's example input or output
+        self.step_example: dict | None = None   # useml.example(...) called by the step
 
     def node(self, key) -> dict:
         found = self.nodes.get(id(key))
@@ -453,17 +487,61 @@ class _Recording:
             if len(node["inputs"]) < 16:
                 node["inputs"].setdefault(label, typed)
             source = self._source(value)
-            if source is not None:
+            # A list (or dict) of values made by a block, given at once: `collate([prep(x)
+            # for x in batch])`. Its items are followed: an arrow from the block that made them.
+            sources = [source] if source is not None else self._sources_in(value)
+            for source in sources:
                 self.taken.add((source[0], source[3]))
                 if source[0] != node["name"]:
                     arrow = source[1] or label
                     edge = (source[0], node["name"], arrow, node["inside"])
                     self.edges[edge] = self.edges.get(edge, 0) + 1
                     self.types.setdefault(edge, typed)
-            else:
+            if not sources:
                 key = (f"input:{label}", node["name"], label, node["inside"])
                 self.edges[key] = self.edges.get(key, 0) + 1
                 self.types.setdefault(key, typed)
+
+    def _sources_in(self, value) -> list:
+        """The distinct blocks (with what they made) whose values a list, a tuple or a dict
+        holds, one level down, CONTAINER_ITEMS items at most."""
+        if isinstance(value, dict):
+            items = list(value.values())[:CONTAINER_ITEMS]
+        elif isinstance(value, (list, tuple)):
+            items = list(value)[:CONTAINER_ITEMS]
+        else:
+            return []
+        found = {}
+        for item in items:
+            source = self._source(item) if not isinstance(item, SCALARS) else None
+            if source is not None:
+                found.setdefault((source[0], source[3]), source)
+        return list(found.values())
+
+    def _gathered(self, node, result, label: str) -> None:
+        """A block that returns a dict, a list or a tuple made of what its inner blocks
+        returned (`{"hidden": h, "score": self.scorer(h)}`): an arrow from each inner block
+        to the block's output, labelled with its key. Those values are then not outputs of
+        their own."""
+        if isinstance(result, dict):
+            pairs = [(str(k), v) for k, v in list(result.items())[:CONTAINER_ITEMS]]
+        elif isinstance(result, (list, tuple)):
+            pairs = [(f"{label}[{i}]", v) for i, v in enumerate(list(result)[:CONTAINER_ITEMS])]
+        else:
+            return
+        inside = {n["name"]: n.get("inside") for n in self.nodes.values()}
+        for key, item in pairs:
+            source = self._source(item) if not isinstance(item, SCALARS) else None
+            if source is None or source[0] == node["name"]:
+                continue
+            self.taken.add((source[0], source[3]))
+            if inside.get(source[0]) == node["name"]:
+                edge = (source[0], f"output:{label}", key, node["name"])
+                self.edges[edge] = self.edges.get(edge, 0) + 1
+                self.types.setdefault(edge, _typed(item, None))
+        if isinstance(result, dict):
+            for key, item in pairs:                 # used later, they come from this block
+                self._hold(item, node, key, method)
 
     def produced(self, node, method: str, result, signature=None) -> None:
         """Follow what a call returned. `outputs` names it: a string (or a tuple of names for
@@ -483,6 +561,7 @@ class _Recording:
         made[method] = label or ("out" if method in ("forward", "__call__") else method)
         if len(node["outputs"]) < 16:
             node["outputs"].setdefault(made[method], _typed(result, hint))
+        self._gathered(node, result, made[method])
         self._hold(result, node, label, method)
         if isinstance(result, tuple) and len(result) <= 8:        # its items are followed too
             for index, item in enumerate(result):
@@ -540,6 +619,8 @@ class _Recording:
                     node["repeat_from"] = repeat
             elif isinstance(repeat, int) and not isinstance(repeat, bool) and repeat > 1:
                 node["repeat"] = repeat
+            if node.get("repeat") and _classes.get(node["_target"], {}).get("shared"):
+                node["shared"] = True
             if node.get("example") is None:
                 node.pop("example", None)
         code = {}
@@ -549,9 +630,43 @@ class _Recording:
                 code[node["code"]] = entry["source"]
         blocks = {n["name"]: {k: v for k, v in n.items() if not k.startswith("_")} for n in nodes}
         used = {h for n in nodes for h in (n.get("example") or {}).values()}
+        used |= set((self.step_example or {}).values())
         examples = {h: v for h, v in self.examples.items() if h in used}
         return {"format": FORMAT, "blocks": blocks, "flow": flow, "code": code,
+                **({"example": self.step_example} if self.step_example else {}),
                 **({"examples": examples} if examples else {})}
+
+
+def example(input=None, output=None) -> None:
+    """Show this input and output at the ends of the step's figure, instead of the ones the
+    blocks kept: what the blocks' arguments do not hold, like the truth next to the
+    prediction.
+
+        useml.example(input={"picture": picture},
+                      output={"predicted": predicted_graph, "truth": true_graph})
+
+    Each side is a dict of fields, shown as previews (see `block`). Only the first call of a
+    step counts; outside a step of an experience, nothing is kept. The previews leave the
+    machine only with the share group "examples"."""
+    state = _state()
+    if state is None or state.step_example is not None:
+        return
+    from ..datasets._preview import preview
+
+    found = {}
+    try:
+        for side, record in (("input", input), ("output", output)):
+            if record is None:
+                continue
+            record = record if isinstance(record, dict) and not _is_graph(record) else {side: record}
+            seen = preview(record)
+            if seen["fields"]:
+                digest = _example_hash(seen)
+                state.examples[digest] = seen
+                found[side] = digest
+    except Exception:                                              # noqa: BLE001 - never fail a step
+        return
+    state.step_example = found
 
 
 def _pairs(signature, args, kwargs, skip_self: bool) -> list:

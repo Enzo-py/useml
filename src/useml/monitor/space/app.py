@@ -448,8 +448,10 @@ def _block_examples(runs: list) -> set:
     found: set = set()
     for run in runs:
         for step in run.get("steps") or []:
-            for block in ((step.get("blocks") or {}).get("blocks") or {}).values():
-                for digest in ((block.get("example") or {}) if isinstance(block, dict) else {}).values():
+            kept = step.get("blocks") or {}
+            examples = [block.get("example") for block in (kept.get("blocks") or {}).values() if isinstance(block, dict)]
+            for example in [kept.get("example"), *examples]:
+                for digest in (example.values() if isinstance(example, dict) else []):
                     if isinstance(digest, str):
                         found.add(digest)
     return found

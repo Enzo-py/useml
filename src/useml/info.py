@@ -961,7 +961,7 @@ def flow(kept: list[dict], step: str, best: dict, main: str | None = None) -> li
                 settings.append(f"{star}{key}={_short(value)}" + (f" [{', '.join(sorted(tried))[:60]}]" if star else ""))
             figure = [block["role"]] if block.get("role") else []
             if block.get("repeat"):
-                figure.append(f"×{block['repeat']}")
+                figure.append(f"×{block['repeat']}" + (" shared" if block.get("shared") else ""))
             if block.get("tools"):
                 figure.append("tools: " + ", ".join(list(block["tools"])[:8]))
             lines.append(f"    {'  ' * indent}{sources or '·'} → {name} [{block.get('class', '').split('.')[-1]}{version}]"

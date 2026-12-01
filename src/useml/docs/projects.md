@@ -284,7 +284,9 @@ class Reader(nn.Module):
   tray by itself (here, `count` in the tray of `planner`).
 - `repeat`: a block applied several times, drawn as a stack of boxes marked `×6`. Give a
   count (`repeat=6`) or the name of the setting that holds it (`repeat="layers"`): the
-  count then follows each run's value.
+  count then follows each run's value. Add `shared=True` when it is the same weights
+  applied again and again (3 iterations of one cell, not 3 distinct layers): the box is
+  then drawn once, with a loop arrow and `×3 shared`.
 - `example`: a real example at both ends of the figure. With `example=True`, useml keeps
   a preview of the block's first call: its arguments and what it returned. A preview is
   small: an image becomes a thumbnail (a file, a PIL image, an array or a tensor of
@@ -302,12 +304,66 @@ class Reader(nn.Module):
   ```
 
   A graph is drawn as a graph: `{"nodes": ["Alice", "Bob"], "edges": [(0, 1, "follows")]}`
-  (24 nodes and 48 edges at most). An example is data of the dataset: it reaches the
+  (24 nodes and 48 edges at most). A node `{"label": "Bob", "ok": False}` or an edge
+  `(0, 1, "follows", True)` is marked: green when right, red when wrong. An example is data of the dataset: it reaches the
   dashboard only with the share group `examples` (on by default; `useml monitor examples
   off` keeps it on the machine; see [monitor.md](monitor.md)). At most 8 blocks per step
   keep an example.
 - `figure=False`: the block is left out of the figure (a small helper), but is still
   recorded.
+
+**An example from the step.** A block's arguments do not always hold what is worth
+showing: the true answer, for instance, is often not an argument of the model. Call
+`useml.example` in the step, where everything is at hand:
+
+```python
+import useml
+
+def evaluate(model, data):
+    graph = model(data.inputs)
+    useml.example(input={"sentence": data.sentences[0]},
+                  output={"predicted": to_graph(graph[0]), "truth": data.graphs[0]})
+    ...
+```
+
+Each side is a dict of fields, shown like the previews above. This example wins over the
+blocks' own at the ends of the figure. Only its first call in a step counts.
+
+**Following the data between blocks.** useml follows a value by its identity: the
+object a block returned is the one another block receives. Three cases are followed too:
+
+- a list (or a dict) of values made by a block, given at once to another block:
+  `collate([prepare(x) for x in batch])` draws `prepare → collate`;
+- a dict (or a tuple) a block returns, made of what its inner blocks returned:
+  `return {"hidden": h, "score": self.scorer(h)}` draws `encoder → prediction` labelled
+  `hidden` and `scorer → prediction` labelled `score`. These are not outputs of their own;
+- a value taken out of that dict later (`prediction["score"]`) comes from the block that
+  returned the dict.
+
+A value changed by code that is not a block (`np.stack`, `torch.as_tensor`, an
+augmentation) is a new object: useml cannot know where it came from, and the figure shows
+it as an input. Make that code a block, a small function is enough:
+
+```python
+@block("augment", role="input", doc="Flips and crops each picture.")
+def augment(picture): ...
+
+@block("batch", role="input")
+def collate(pictures):
+    return torch.as_tensor(np.stack(pictures))
+```
+
+A `DataLoader` with workers (`num_workers > 0`) runs them in other processes: useml does
+not see those calls. Call them in the step, or use `num_workers=0` for the run that draws
+the figure.
+
+**Which run is drawn.** The figure shows the latest run of the method (or the best run of
+the versions picked, in the tab "versions and settings"). The options of `block` are part
+of its version: changing `role`, `repeat` or the `example` function makes a new version,
+and two runs of one declaration with different block code are two rows, not one row "×2".
+A block's settings count in the step that built it; a block inside another one counts
+where that one was built (the parts of a model built in `build` and called in `train`
+count in `build`, even when `build` ran before they were declared).
 
 The figure is built from what ran: change the code, run again, and the figure follows.
 Click a block drawn inside another one to open it; the tab "versions and settings" shows

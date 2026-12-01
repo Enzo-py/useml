@@ -29,7 +29,7 @@ if _os.environ.get("USEML_NO_AUTO", "").strip() not in ("1", "true", "yes"):
     paths.apply()
     hub.apply_configured_policy()
 
-__all__ = ["paths", "hub", "store", "block", "data", "datasets", "config", "exp", "monitor", "__version__"]
+__all__ = ["paths", "hub", "store", "block", "example", "data", "datasets", "config", "exp", "monitor", "__version__"]
 
 
 def __getattr__(name):
@@ -43,4 +43,8 @@ def __getattr__(name):
         from .exp._blocks import block
 
         return block
+    if name == "example":                     # `useml.example(...)`: the ends of the figure
+        from .exp._blocks import example
+
+        return example
     raise AttributeError(f"module 'useml' has no attribute {name!r}")

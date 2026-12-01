@@ -809,3 +809,46 @@ def test_previews_of_tensors_and_graphs():
     assert field_preview(np.random.rand(3, 8, 512))["kind"] == "value"                # too long to be one
     many = field_preview({"nodes": list(range(30)), "edges": [(0, 1), (1, 99), ("x", 2)]})
     assert len(many["nodes"]) == 24 and many["edges"] == [[0, 1, ""]] and many["count"] == [30, 3]
+
+
+def test_values_followed_through_lists_and_dicts(project):
+    """A list of values made by a block goes into another block: an arrow. A block that
+    returns a dict of what its inner blocks made: arrows to its output, not outputs of their
+    own. Settings of inner blocks count where their parent was built. useml.example from the
+    step shows at the ends, with marks."""
+    from useml.exp._blocks import examples, read
+
+    with exp.experience("wide/n4", detach=False) as e:
+        network = e.step(steps.build_network, 4, name="build")
+        e.step(steps.use_network, network, name="train")
+    folder = exp.open("wide/n4").path("train")
+    found = read(folder)
+    arrows = {(f["from"], f["to"], f["label"], f["inside"]) for f in found["flow"]}
+    assert ("prepare", "stack", "items", None) in arrows                     # through the list
+    assert ("stack", "network", "batch", None) in arrows
+    assert ("trunk", "output:prediction", "hidden", "network") in arrows    # gathered in the dict
+    assert ("scorer", "output:prediction", "score", "network") in arrows
+    assert not any(to in ("output:out", "output:run") for _, to, _, _ in arrows)
+    assert found["blocks"]["trunk"]["repeat"] == 3 and found["blocks"]["trunk"]["shared"] is True
+    step_example = found["example"]
+    shown = examples(folder)[step_example["output"]]["fields"]
+    predicted = next(f for f in shown if f["name"] == "predicted")
+    assert predicted["marks"] == [True, False] and predicted["edges"] == [[0, 1, "next", False]]
+    assert "marks" not in next(f for f in shown if f["name"] == "truth")
+    record = projects.record(exp.open("wide/n4"))
+    assert next(s for s in record["steps"] if s["name"] == "train")["blocks"]["example"] == step_example
+
+    # the inner blocks count with their parent, even when the build step did not record them
+    steps_ = [{"name": "build", "blocks": {"blocks": {"net": {"built": True, "settings": {"width": 4}}}}},
+              {"name": "train", "blocks": {"blocks": {"net": {"settings": {"width": 4}},
+                                                     "trunk": {"inside": "net", "settings": {"layers": 3}}}}}]
+    assert projects.block_factors(steps_) == {"build.net.width": 4, "build.trunk.layers": 3}
+
+
+def test_block_options_are_part_of_its_version():
+    from useml.exp._blocks import _class_info, _options_text
+
+    assert _options_text({"name": "x"}) == ""                       # a name only: the source alone
+    text = _options_text({"role": "encoder", "example": steps._shown})
+    assert "encoder" in text and "def _shown" in text               # a function: its source
+    assert _class_info(steps.Trunk)["code"] != _class_info(steps.Scorer)["code"]

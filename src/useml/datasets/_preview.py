@@ -15,7 +15,8 @@
   one) → a thumbnail, its values scaled to 0–255; any other array → its type and shape
   (`float32 8×512`), never its values;
 - a GRAPH, {"nodes": ["Alice", "Bob"], "edges": [(0, 1, "follows")]} → its nodes and edges
-  (MAX_NODES, MAX_EDGES at most), drawn by the dashboard;
+  (MAX_NODES, MAX_EDGES at most), drawn by the dashboard; a node {"label": "Bob", "ok":
+  False} or an edge (0, 1, "follows", True) is marked wrong (red) or right (green);
 - a dict → short JSON; anything else → its short text.
 
 A preview holds data of the dataset: it leaves the machine with the share group
@@ -101,10 +102,19 @@ def _picture(value):
         return None
 
 
+def _mark(value):
+    return value if isinstance(value, bool) else None
+
+
 def graph_preview(value: dict) -> dict:
-    """{"kind": "graph", "nodes": [labels], "edges": [[i, j, label]], "count": [n, m]}."""
-    nodes = [_cut(str(getattr(n, "get", lambda _k, d=None: d)("label", n) if isinstance(n, dict) else n), 40)
-             for n in list(value.get("nodes") or [])[:MAX_NODES]]
+    """{"kind": "graph", "nodes": [labels], "edges": [[i, j, label]], "count": [n, m]}.
+
+    A node may be {"label": "Bob", "ok": False}, an edge (0, 1, "follows", True): `ok` marks
+    it right (True) or wrong (False), drawn green or red; then "marks": [ok of each node]
+    and the edge keeps its fourth item."""
+    raw = list(value.get("nodes") or [])[:MAX_NODES]
+    nodes = [_cut(str(n.get("label", "") if isinstance(n, dict) else n), 40) for n in raw]
+    marks = [_mark(n.get("ok")) if isinstance(n, dict) else None for n in raw]
     edges = []
     for edge in list(value.get("edges") or []):
         try:
@@ -112,11 +122,16 @@ def graph_preview(value: dict) -> dict:
         except (TypeError, ValueError, IndexError, KeyError):
             continue
         if a < len(nodes) and b < len(nodes):
-            edges.append([a, b, _cut(str(edge[2]), 30) if len(edge) > 2 and edge[2] is not None else ""])
+            label = _cut(str(edge[2]), 30) if len(edge) > 2 and edge[2] is not None else ""
+            mark = _mark(edge[3]) if len(edge) > 3 else None
+            edges.append([a, b, label] + ([mark] if mark is not None else []))
         if len(edges) >= MAX_EDGES:
             break
-    return {"kind": "graph", "nodes": nodes, "edges": edges,
-            "count": [len(value.get("nodes") or []), len(value.get("edges") or [])]}
+    out = {"kind": "graph", "nodes": nodes, "edges": edges,
+           "count": [len(value.get("nodes") or []), len(value.get("edges") or [])]}
+    if any(m is not None for m in marks):
+        out["marks"] = marks
+    return out
 
 
 def field_preview(value) -> dict:

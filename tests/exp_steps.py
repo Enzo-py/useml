@@ -327,3 +327,51 @@ def answer(layers: int = 3):
     picture[8:24, 8:24] = (200, 30, 30)
     Reader(layers)(picture, "how many red squares")
     return {"accuracy": 0.5 + layers / 100}
+
+
+# ── values that go through lists and dicts ──
+
+@_block("prepare", role="input")
+def prepare(item: int):
+    return np.full(4, float(item))
+
+
+@_block("stack", role="input")
+def stack(items):
+    return np.stack(items)
+
+
+@_block("trunk", role="encoder", repeat=3, shared=True)
+class Trunk:
+    def run(self, batch):
+        return batch * 2
+
+
+@_block("scorer", role="head")
+class Scorer:
+    def run(self, hidden):
+        return hidden.sum(axis=1)
+
+
+@_block("network", outputs="prediction")
+class Network:
+    def __init__(self, width: int = 4):
+        self.trunk, self.scorer = Trunk(), Scorer()
+
+    def run(self, batch):
+        hidden = self.trunk.run(batch)
+        return {"hidden": hidden, "score": self.scorer.run(hidden)}
+
+
+def build_network(width: int = 4):
+    return Network(width)
+
+
+def use_network(network):
+    batch = stack([prepare(i) for i in range(3)])
+    prediction = network.run(batch)
+    from useml import example
+    example(output={"predicted": {"nodes": [{"label": "a", "ok": True}, {"label": "b", "ok": False}],
+                                  "edges": [(0, 1, "next", False)]},
+                    "truth": {"nodes": ["a"], "edges": []}})
+    return {"accuracy": float(prediction["score"].mean()) / 100}

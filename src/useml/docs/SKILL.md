@@ -44,8 +44,11 @@ useml docs exp          # print one guide: quickstart, adopt, paths-and-hub, sto
    and their code version; give each a one-line docstring or `doc=`, and type hints on the
    followed methods; for the dashboard's paper figure, add `role="encoder"` (encoder,
    decoder, fusion, head, tool, memory, router, loss…), `tools=[...]` on a block that calls
-   tools, `repeat="layers"` on a repeated block, and `example=True` on the block that wraps
-   the model (a real input and output at both ends; see "The figure" in projects.md); do not
+   tools, `repeat="layers"` on a repeated block (`shared=True` if it reuses the same weights),
+   and `example=True` on the block that wraps the model, or `useml.example(input=…,
+   output={"predicted": …, "truth": …})` in the step to show the truth too; make the code
+   that changes the data between blocks (an augmentation, a collate) a block as well, or the
+   figure shows its result as an input (see "The figure" in projects.md); do not
    decorate every layer, only the parts worth reasoning about); `useml info code <project>
    <block>` (and `--against <hash>`) gives a block's source and what changed (only if the
    user turned on `useml monitor code on`; never turn it on yourself: it sends code to
