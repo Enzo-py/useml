@@ -42,7 +42,10 @@ useml docs exp          # print one guide: quickstart, adopt, paths-and-hub, sto
    method with `@useml.block("name")` on their classes or functions (useml then records
    their flow, the types of their inputs and outputs, their `__init__` settings as factors,
    and their code version; give each a one-line docstring or `doc=`, and type hints on the
-   followed methods; do not
+   followed methods; for the dashboard's paper figure, add `role="encoder"` (encoder,
+   decoder, fusion, head, tool, memory, router, loss…), `tools=[...]` on a block that calls
+   tools, `repeat="layers"` on a repeated block, and `example=True` on the block that wraps
+   the model (a real input and output at both ends; see "The figure" in projects.md); do not
    decorate every layer, only the parts worth reasoning about); `useml info code <project>
    <block>` (and `--against <hash>`) gives a block's source and what changed (only if the
    user turned on `useml monitor code on`; never turn it on yourself: it sends code to

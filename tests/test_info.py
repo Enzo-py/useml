@@ -65,8 +65,8 @@ def test_alias_survives_a_hostname_change(monkeypatch):
 # ── what is a factor, which result ranks ─────────────────────────────────────
 
 @pytest.mark.parametrize("key,value,plumbing", [
-    ("model.data.coco.fingerprint", "ab12", True),
-    ("model.data.coco.path", "x", True),
+    ("model.data.photos.fingerprint", "ab12", True),
+    ("model.data.photos.path", "x", True),
     ("model.data_dir", "x", True),
     ("model.weights", "/data/w.pt", True),
     ("model.weights", "<project>/w.pt", True),
@@ -292,8 +292,8 @@ def test_families_and_which_factors_differ(project):
 def test_bench_of_reads_keys_and_names():
     run = {"experience": "base/flowers/classify/knn", "method": "base"}
     assert info.bench_of(run, "report.metrics.f1_pct") == ("flowers/classify", "f1_pct")   # name
-    assert info.bench_of(run, "report.coco/clip.edge_f1") == ("coco/clip", "edge_f1")   # key
-    assert info.bench_of(run, "report.noise.low.coco.f1") == ("noise.low.coco", "f1")
+    assert info.bench_of(run, "report.photos/small.edge_f1") == ("photos/small", "edge_f1")   # key
+    assert info.bench_of(run, "report.noise.low.photos.f1") == ("noise.low.photos", "f1")
     assert info.bench_of(run, "report.metrics.n_test") is None                         # a count
     assert info.bench_of(run, "train.loss.best") is None                               # a curve
 

@@ -8,6 +8,7 @@ import sys
 import textwrap
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 TESTS = Path(__file__).resolve().parent
@@ -756,3 +757,55 @@ def test_declared_score_patterns_read_benchmarks_and_settings(project, capsys):
     assert match_score(fixed[1:], "report.metrics.mae", "other/run") is None
     assert main(["project", "scores", "rm", "2"]) == 0
     assert projects.declared()["scores"] == ["report.by_split.{benchmark}/{encoder}.{metric}"]
+
+
+def test_blocks_carry_what_the_figure_needs(project):
+    """role, tools, repeat (read from a setting), figure=False, and a real example: kept
+    in blocks.json by hash, sent with the group "examples" only."""
+    from useml.exp._blocks import examples, read
+    from useml.monitor._share import settings
+    from useml.monitor._snapshot import pending_examples
+
+    with exp.experience("wide/f4", detach=False) as e:
+        e.step(steps.answer, 4, name="evaluate")
+    folder = exp.open("wide/f4").path("evaluate")
+    found = read(folder)
+    blocks = found["blocks"]
+    assert blocks["picture encoder"]["role"] == "encoder"
+    assert blocks["picture encoder"]["repeat"] == 4 and blocks["picture encoder"]["repeat_from"] == "layers"
+    assert blocks["planner"]["tools"] == {"calculator": "does arithmetic"}
+    assert blocks["lookup"]["role"] == "tool" and blocks["lookup"]["inside"] == "planner"
+    assert blocks["helper"]["figure"] is False and "figure" not in blocks["reader"]
+    kept = examples(folder)
+    shown = {side: kept[digest] for side, digest in blocks["reader"]["example"].items()}
+    picture = next(f for f in shown["input"]["fields"] if f["name"] == "picture")
+    assert picture["kind"] == "image" and picture["data"].startswith("data:image/jpeg;base64,")
+    assert {"name": "question", "kind": "text", "text": "how many red squares"} in shown["input"]["fields"]
+    assert shown["output"]["fields"][0]["kind"] == "graph"
+    graph = kept[blocks["helper"]["example"]["output"]]["fields"][0]
+    assert graph == {"name": "graph", "kind": "graph", "nodes": ["Alice", "Bob"], "edges": [[0, 1, "follows"]], "count": [2, 1]}
+    assert "example" not in blocks["planner"]                       # only where asked
+
+    record = projects.record(exp.open("wide/f4"))                    # the record: hashes, not data
+    step = next(s for s in record["steps"] if s["name"] == "evaluate")
+    assert step["blocks"]["blocks"]["reader"]["example"] == blocks["reader"]["example"]
+    assert "examples" not in step["blocks"] and "data:image" not in json.dumps(record)
+
+    config = settings()
+    sent = pending_examples(config, set())
+    assert set(blocks["reader"]["example"].values()) <= set(sent)
+    assert pending_examples(config, set(sent)) == {}                 # each once
+    config["share"] = [g for g in config["share"] if g != "examples"]
+    assert pending_examples(config, set()) == {}                     # kept on the machine
+
+
+def test_previews_of_tensors_and_graphs():
+    from useml.datasets._preview import field_preview
+
+    batch = np.random.rand(2, 3, 40, 30).astype("float32")           # a batch of pictures: the first
+    shown = field_preview(batch)
+    assert shown["kind"] == "image" and shown["size"] == [30, 40] and shown["of"] == "float32 2×3×40×30"
+    assert field_preview(np.random.rand(8, 512))["text"] == "ndarray float64 8×512"   # numbers, not a picture
+    assert field_preview(np.random.rand(3, 8, 512))["kind"] == "value"                # too long to be one
+    many = field_preview({"nodes": list(range(30)), "edges": [(0, 1), (1, 99), ("x", 2)]})
+    assert len(many["nodes"]) == 24 and many["edges"] == [[0, 1, ""]] and many["count"] == [30, 3]

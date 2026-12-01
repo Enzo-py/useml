@@ -168,4 +168,7 @@ config.use(root, packages=[...]); config.register(cls)
 exp.experience(name, note="", run=True, detach=True, follow=True, gpu=None, method=None, tags=None)
 exp.get("experience/step"); exp.open(name); exp.ls(); exp.running()
 exp.bundle(name, destination=None, data="auto", checkpoints=False, archive=False)
+
+@useml.block(name=None, doc=None, outputs=None, methods=None,
+             role=None, tools=None, repeat=None, example=None, figure=True)   # see projects.md
 ```

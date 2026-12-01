@@ -959,8 +959,14 @@ def flow(kept: list[dict], step: str, best: dict, main: str | None = None) -> li
                 tried = entry.get("settings", {}).get(key, set())
                 star = "*" if len(tried) > 1 else ""
                 settings.append(f"{star}{key}={_short(value)}" + (f" [{', '.join(sorted(tried))[:60]}]" if star else ""))
+            figure = [block["role"]] if block.get("role") else []
+            if block.get("repeat"):
+                figure.append(f"×{block['repeat']}")
+            if block.get("tools"):
+                figure.append("tools: " + ", ".join(list(block["tools"])[:8]))
             lines.append(f"    {'  ' * indent}{sources or '·'} → {name} [{block.get('class', '').split('.')[-1]}{version}]"
-                         + (f" → {targets}" if targets else "") + (f" ({block['calls']} calls)" if block.get("calls") else ""))
+                         + (f" → {targets}" if targets else "") + (f" ({block['calls']} calls)" if block.get("calls") else "")
+                         + (f" · {' · '.join(figure)}" if figure else ""))
             if block.get("doc"):
                 lines.append(f"    {'  ' * indent}    “{block['doc'][:200]}”")
             if settings:

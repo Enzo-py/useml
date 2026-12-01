@@ -277,3 +277,53 @@ def sectioned_report(width: int):
     return {"by_split": {f"photos/{enc}": {"acc": 0.5 + width / 100 + i / 10} for i, enc in enumerate(("small", "large"))},
             "noise": {"heavy": {"photos/small": {"acc": 0.4 + width / 100}}},
             "train": {"steps": 100, "label_counts": {"photos": {"cat": 3}}}, "seed": 0}
+
+
+# ── blocks with the options of the figure (role, tools, repeat, example) ──
+
+@_block("lookup", role="tool")
+def lookup(word: str) -> int:
+    return len(word)
+
+
+@_block("picture encoder", role="encoder", repeat="layers")
+class PictureEncoder:
+    """Averages the picture's colours, `layers` times."""
+    def __init__(self, layers: int = 3):
+        self.layers = layers
+
+    def encode(self, picture):
+        return picture.mean(axis=(0, 1))
+
+
+@_block("planner", role="router", tools={"calculator": "does arithmetic"})
+class Planner:
+    def plan(self, colours, question: str):
+        return {"nodes": ["picture", "question"], "edges": [(0, 1, "asks")], "weight": lookup(question)}
+
+
+def _shown(inputs, output):
+    return {"output": {"graph": {"nodes": ["Alice", "Bob"], "edges": [(0, 1, "follows")]}}}
+
+
+@_block("reader", example=True)
+class Reader:
+    """Answers a question about a picture."""
+    def __init__(self, layers: int = 3):
+        self.encoder, self.planner, self.helper = PictureEncoder(layers), Planner(), Helper()
+
+    def __call__(self, picture, question: str):
+        return self.planner.plan(self.helper.tidy(self.encoder.encode(picture)), question)
+
+
+@_block("helper", figure=False, example=_shown)
+class Helper:
+    def tidy(self, colours):
+        return colours
+
+
+def answer(layers: int = 3):
+    picture = np.zeros((32, 32, 3), dtype="uint8")
+    picture[8:24, 8:24] = (200, 30, 30)
+    Reader(layers)(picture, "how many red squares")
+    return {"accuracy": 0.5 + layers / 100}

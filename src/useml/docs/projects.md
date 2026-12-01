@@ -243,6 +243,76 @@ two blocks of two versions each, the four mixes, which ones ran and what they ga
 text, `useml info project <p> -m <method>` lists the mixes that ran with their best
 result.
 
+### The figure: a drawing ready for a paper
+
+The dashboard draws the blocks of each step as a **figure**: the inputs on the left, the
+blocks in the order the data goes through them, the outputs on the right. Each arrow
+carries the name and the shape of its value (`patches`, `8×64×32`). The **main path** (the
+longest path from an input to an output) is drawn in bold. When one block holds all the
+others (a model that wraps its parts), the figure opens it and draws a frame around its
+parts, with its name on top. The buttons give the figure as **SVG** (to edit in Inkscape
+or Illustrator, or to put in LaTeX) or as **PNG** (3× the size on screen), and a caption to
+copy, made of the blocks' docs. Checkboxes show or hide the docs, the types, the first
+settings, the example and the legend.
+
+Nothing is needed for a first figure. Five options of `block` make it say more:
+
+```python
+from useml import block
+
+@block("picture encoder", role="encoder", repeat="layers")
+class PictureEncoder(nn.Module):
+    def __init__(self, dim=256, layers=6): ...
+
+@block("planner", role="router", tools={"calculator": "does arithmetic", "search": "reads the web"})
+class Planner(nn.Module): ...
+
+@block("count", role="tool")
+def count(patches): ...
+
+@block("reader", example=True)
+class Reader(nn.Module):
+    """Answers a question about a picture."""
+```
+
+- `role`: what kind of part the block is. It gives the box its colour and a tag
+  (`ENCODER`). The known roles: `input`, `encoder`, `decoder`, `fusion`, `head`, `tool`,
+  `memory`, `router`, `loss`, `module`. Any other word works too, with a colour of its own.
+- `tools`: what the block can call, drawn as a tray of tools under its box, linked to it
+  by a dashed arrow `calls`. A list of names, or `{name: what it does}` (shown on hover).
+  A block declared with `role="tool"` and called by another block goes in that block's
+  tray by itself (here, `count` in the tray of `planner`).
+- `repeat`: a block applied several times, drawn as a stack of boxes marked `×6`. Give a
+  count (`repeat=6`) or the name of the setting that holds it (`repeat="layers"`): the
+  count then follows each run's value.
+- `example`: a real example at both ends of the figure. With `example=True`, useml keeps
+  a preview of the block's first call: its arguments and what it returned. A preview is
+  small: an image becomes a thumbnail (a file, a PIL image, an array or a tensor of
+  shape H×W×3 or 3×H×W, or a batch of them: the first one), a text is cut at 600
+  characters, any other tensor shows only its shape. To show something easier to read,
+  give a function instead of `True`. It receives the arguments (a dict) and the result,
+  and returns what to show:
+
+  ```python
+  def shown(inputs, output):
+      return {"input": {"picture": inputs["picture"], "question": decode(inputs["question"][0])},
+              "output": {"answer": ANSWERS[int(output[0].argmax())]}}
+
+  @block("reader", example=shown)
+  ```
+
+  A graph is drawn as a graph: `{"nodes": ["Alice", "Bob"], "edges": [(0, 1, "follows")]}`
+  (24 nodes and 48 edges at most). An example is data of the dataset: it reaches the
+  dashboard only with the share group `examples` (on by default; `useml monitor examples
+  off` keeps it on the machine; see [monitor.md](monitor.md)). At most 8 blocks per step
+  keep an example.
+- `figure=False`: the block is left out of the figure (a small helper), but is still
+  recorded.
+
+The figure is built from what ran: change the code, run again, and the figure follows.
+Click a block drawn inside another one to open it; the tab "versions and settings" shows
+the same blocks with their versions, their settings across runs and their code.
+
 Only the blocks you declare are drawn: not every layer (`LayerNorm`, `Linear`) of a
 network. The methods followed are `forward` for a PyTorch module, otherwise `__call__`
 and the public methods of the class (`encode`, `score`); `methods=("encode",)` chooses

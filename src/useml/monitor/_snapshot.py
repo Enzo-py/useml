@@ -430,35 +430,49 @@ def project_pythons(config: dict) -> dict:
     return out
 
 
-def pending_examples(config: dict, sent: set) -> dict:
-    """{hash: preview} of the projects' dataset examples not sent yet — only with the group
-    "examples". Texts are masked like the rest; images are not text and are left whole."""
+def _example_sources(config: dict, roots: list[Path], sent: set = frozenset()):
+    """(hash, preview) of every example on this machine: the records of the dataset cards,
+    then the inputs and outputs the blocks of ended runs kept (`@block(example=True)`)."""
     from .. import projects
     from ..datasets._cards import read
+    from ..exp._blocks import examples
 
+    folders = {p["folder"] for p in _projects_by_root(roots).values() if p and p.get("folder")}
+    for folder in sorted(folders):
+        for entry in read(folder).values():
+            for example in (entry.get("examples") or []) if isinstance(entry, dict) else []:
+                if example.get("hash"):
+                    yield example["hash"], example.get("preview") or {}
+    for experience, project in _reported(config, roots):
+        if project is None or experience.status not in projects.ENDED:
+            continue
+        for step in experience.steps():
+            yield from examples(experience.path(step["name"]), sent).items()
+
+
+def pending_examples(config: dict, sent: set) -> dict:
+    """{hash: preview} of the examples not sent yet (dataset records, and what blocks kept)
+    — only with the group "examples". Texts are masked like the rest; images are not text
+    and are left whole."""
     if "examples" not in config["share"] or "projects" not in config["share"]:
         return {}
     roots = experience_roots(config)
     hide = masker(config, roots)
     out, size = {}, 0
-    folders = {p["folder"] for p in _projects_by_root(roots).values() if p and p.get("folder")}
-    for folder in sorted(folders):
-        for entry in read(folder).values():
-            for example in (entry.get("examples") or []) if isinstance(entry, dict) else []:
-                digest = example.get("hash")
-                if not digest or digest in sent or digest in out:
-                    continue
-                fields = []
-                for field in (example.get("preview") or {}).get("fields", []):
-                    data = field.get("data")
-                    masked = hide.apply({k: v for k, v in field.items() if k != "data"})
-                    fields.append({**masked, **({"data": data} if data else {})})
-                shown = {"fields": fields}
-                weight = len(json.dumps(shown))
-                if size + weight > MAX_EXAMPLES_PER_PUSH:
-                    return out
-                out[digest] = shown
-                size += weight
+    for digest, preview in _example_sources(config, roots, sent):
+        if not digest or digest in sent or digest in out or not isinstance(preview, dict):
+            continue
+        fields = []
+        for field in preview.get("fields", []):
+            data = field.get("data")
+            masked = hide.apply({k: v for k, v in field.items() if k != "data"})
+            fields.append({**masked, **({"data": data} if data else {})})
+        shown = {"fields": fields}
+        weight = len(json.dumps(shown))
+        if size + weight > MAX_EXAMPLES_PER_PUSH:
+            return out
+        out[digest] = shown
+        size += weight
     return out
 
 

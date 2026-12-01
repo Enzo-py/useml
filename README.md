@@ -249,7 +249,8 @@ curves side by side, and the model's layers. Each dataset carries a card in its
 driver (`ds.load(name).card`: what it holds, its use, a few real records), and each
 benchmark a card by command (`useml project card`), shown in color. Declare the parts of a method with
 `@useml.block` (an encoder, a ranker…): the dashboard draws how values flow between them,
-their settings and their code versions. A machine can also send their source
+their settings and their code versions, and a figure ready for a paper (roles, tools,
+repeated blocks, a real input and output; SVG or PNG). A machine can also send their source
 (`useml monitor code on`, off by default) to read their logic and what changed between
 runs. See [projects](src/useml/docs/projects.md).
 

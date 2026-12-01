@@ -427,7 +427,7 @@ async def project(request: Request, name: str):
     return JSONResponse({"project": _projects.get(name) or {"name": name, "methods": {}},
                          "runs": runs, "live": live, "history": _history_status(),
                          "code": sorted(_code_hashes(runs) & (_code_known | set(_code_cache))),
-                         "examples": sorted(_example_hashes(_projects.get(name) or {})
+                         "examples": sorted((_example_hashes(_projects.get(name) or {}) | _block_examples(runs))
                                             & (_example_known | set(_example_cache)))},
                         headers={"Cache-Control": "no-store"})
 
@@ -440,6 +440,18 @@ def _code_hashes(runs: list) -> set:
             for block in ((step.get("blocks") or {}).get("blocks") or {}).values():
                 if isinstance(block, dict) and isinstance(block.get("code"), str):
                     found.add(block["code"])
+    return found
+
+
+def _block_examples(runs: list) -> set:
+    """The example hashes the blocks of these runs kept (`@block(example=True)`)."""
+    found: set = set()
+    for run in runs:
+        for step in run.get("steps") or []:
+            for block in ((step.get("blocks") or {}).get("blocks") or {}).values():
+                for digest in ((block.get("example") or {}) if isinstance(block, dict) else {}).values():
+                    if isinstance(digest, str):
+                        found.add(digest)
     return found
 
 

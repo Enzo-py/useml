@@ -1,6 +1,6 @@
 """Layer 3 of the network policy: a SEPARATE process watching a process tree from outside.
 
-    useml hub watch -- python train.py --dataset coco     # run a command and watch it
+    useml hub watch -- python train.py --dataset photos     # run a command and watch it
     useml hub watch --pid 12345                           # watch something running
 
 Layers 0–2 live inside one Python process and are blind to a DataLoader worker or any
