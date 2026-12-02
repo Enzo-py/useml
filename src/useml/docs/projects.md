@@ -482,7 +482,10 @@ dashboard keeps them. The **Projects** tab shows:
   folded (`0–11 Block ×12`). The step's box shows this tree; a block that differs across
   runs (another class, other sizes, more repeats, added or removed) is colored, and
   outlined where the chosen run differs from the best. Only runs started with useml 1.9 or
-  later have it; nothing is imported to get it, and no weight is read. **The blocks of
+  later have it; nothing is imported to get it, and no weight is read. A module whose
+  class is a declared block is drawn under the block's name, with its role, `×N` and
+  `shared`, and its doc on hover; the plain PyTorch modules inside it (`Sequential`,
+  `Linear`…) stay folded until clicked, and a link leads to the figure of the blocks. **The blocks of
   the method** (useml 2.0): the parts you declare with `@useml.block` (see "Blocks" below)
   are drawn per step as a flow — inputs → blocks → outputs, each arrow labelled with the
   value it carries — with each block's settings and the version of its code; a block that
@@ -506,8 +509,12 @@ dashboard keeps them. The **Projects** tab shows:
   benchmarks and metrics shown (by default: the main metric on every benchmark that has
   it). **Copy LaTeX** gives a booktabs table, **Copy Markdown** a Markdown one. A row per run. Runs whose names differ by
   their first part under the method (`v2/…`, `sweep/…`) are **families**, compared
-  apart (chips to switch): they rarely share results or settings. The results come first
-  (green: better, red: worse, (green: better, red: worse,
+  apart (chips to switch): they rarely share results or settings. Under the table, in
+  italics, one row per reference method (another method whose `status` says "reference"
+  or "baseline"): its best score on each column, from whichever of its runs did best (an
+  oracle of the baselines; it counts only where its runs report the same benchmark and
+  metric). It is kept in the LaTeX and Markdown copies. The results come first
+  (green: better, red: worse,
   within each column; ↑ or ↓ says which way is better, click to switch), then the factors
   that change: at most 8 columns, those where two runs set different values first (a
   setting present in some runs only is behind "N more factors"), identical columns merged,

@@ -5,6 +5,20 @@ tag (`v2.7.0`) and a release on [PyPI](https://pypi.org/project/useml/#history).
 
 "To do" lists what a version asks of you after `pip install -U "useml[monitor]"`.
 
+## 2.8.1 — 2026-12-02
+
+The model panel knows the blocks; the baselines next to the ablation table.
+
+- The model panel (the PyTorch modules a step returned) draws a module whose class is a
+  declared block under the block's name, with its role, `×N`, `shared`, and its doc on
+  hover. The plain PyTorch modules inside it stay folded until clicked. A link leads to
+  the figure of the blocks.
+- Under the ablation table, one row per reference method (a method whose `status` says
+  "reference" or "baseline"): its best score on each column, from any of its runs. It is
+  kept in the LaTeX and Markdown copies.
+- Fixed: on a Mac trackpad, a sideways swipe in a wide table went back in the browser's
+  history instead of scrolling the table.
+
 ## 2.8.0 — 2026-12-01
 
 Steps run again when you say so; dicts followed again.

@@ -25,6 +25,8 @@
   }
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
+  /* A sideways swipe scrolls the page's tables, never "back" in the history (trackpads). */
+  html, body { overscroll-behavior-x: none; }
   body { margin: 0; background: var(--bg); color: var(--text);
          font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
          font-variant-numeric: tabular-nums; }
@@ -146,6 +148,7 @@
   td .sub { font-size: 12px; color: var(--muted); }
   .progress-cell { min-width: 120px; width: 22%; }
   .table-wrap { overflow-x: auto; }
+  .table-wrap, .tabs, pre, .command code, .figure-box, .schema, .flow-wrap, .code-lines, .report-wrap { overscroll-behavior-x: contain; }
   .no-rows { padding: 22px; text-align: center; color: var(--muted); }
 
   /* drawer */
@@ -321,6 +324,10 @@
   table.paper td.factor, table.paper td.num { text-align: center; font-variant-numeric: tabular-nums; }
   table.paper td.first { font-weight: 750; }
   table.paper td.second { text-decoration: underline; text-underline-offset: 3px; }
+  table.paper tbody.oracle { border-top: 1px dashed var(--muted); }
+  table.paper tbody.oracle td { font-style: italic; color: var(--muted); cursor: default; }
+  table.paper tbody.oracle td.run-col { color: var(--text); }
+  table.paper tbody.oracle td.beats { color: var(--text); font-weight: 650; }
   table.paper tr.top-row td { background: color-mix(in srgb, var(--ok) 13%, transparent); }
   table.paper td.run-col, table.paper th.run-col { position: sticky; left: 0; background: var(--surface); z-index: 1; }
   table.paper tr.top-row td.run-col { background: color-mix(in srgb, var(--ok) 13%, var(--surface)); }
@@ -418,6 +425,7 @@
   .agroup-head { display: flex; justify-content: space-between; gap: 8px; cursor: pointer; font-size: 12.5px; }
   .agroup.varies .group-name { color: var(--accent); font-weight: 600; }
   .model-panel h4 { color: var(--text); font-size: 14px; }
+  .model-panel { scroll-margin-top: 72px; }
   .abox-root { display: flex; }
   .abox { display: flex; flex-direction: column; gap: 2px; min-width: 0; border-radius: 10px; padding: 8px 10px;
           border: 1px solid var(--line); background: color-mix(in srgb, var(--accent) 3%, var(--surface)); position: relative; }
@@ -477,6 +485,12 @@
   .abox-head { display: flex; justify-content: space-between; gap: 6px; align-items: baseline; }
   .abox-name { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .abox-repeat { font: 700 12px var(--mono); color: var(--accent); }
+  .abox.declared { border-left: 4px solid var(--role-stroke); }
+  .abox.declared > .abox-head .abox-name { color: var(--text); font-weight: 650; font-size: 12.5px; }
+  .abox-role { font: 700 9.5px var(--mono); letter-spacing: .04em; text-transform: uppercase; padding: 1px 5px; border-radius: 4px;
+               background: var(--role-fill); color: var(--role-text); border: 1px solid var(--role-stroke); flex: none; }
+  .abox-shared { font-size: 10.5px; color: var(--accent); }
+  .model-panel .figure-link { font-size: 12px; font-weight: 400; margin-left: 8px; }
   .abox-class { font: 650 13px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .abox-meta { font-size: 11px; color: var(--faint); }
   .abox-kids { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; align-items: stretch; }
@@ -1545,6 +1559,13 @@ function renderProjectsView() {
   else if (view.kind === "bench") renderBench(root);
   else if (view.kind === "phase") renderPhase(root);
   else renderMethod(root);
+  // A link asked to show one panel of the new page (the figure of a step's blocks).
+  const target = mapState.scrollTo && document.getElementById(mapState.scrollTo);
+  if (target) {                                        // again once the figures are drawn
+    mapState.scrollTo = null;
+    const id = target.id, show = () => document.getElementById(id)?.scrollIntoView({block: "start"});
+    requestAnimationFrame(show); setTimeout(show, 400);
+  }
 }
 function historyNote(history) {
   if (!history) return null;
@@ -2281,6 +2302,20 @@ function modelPanels(stepName, model, selected, bestRun) {
   if (!mine) return [];
   const best = bestRun.steps.find((s) => s.name === stepName)?.architecture || {};
   mapState.archOpen ||= new Set();
+  // The blocks declared with @useml.block, found by their class in any step of the run: a
+  // module that is one is drawn under the block's name, with its role, doc, repeat and
+  // shared; the plain PyTorch modules under it stay folded until clicked.
+  const declaredBy = {};
+  for (const s of selected.steps || []) for (const b of Object.values(s.blocks?.blocks || {})) {
+    if (!b.class) continue;
+    const seen = declaredBy[b.class];
+    if (!seen) declaredBy[b.class] = {...b};
+    else for (const k of ["role", "doc", "repeat", "shared", "tools"]) if (seen[k] === undefined && b[k] !== undefined) seen[k] = b[k];
+  }
+  const declared = (node) => declaredBy[node.class] || null;
+  const anyDeclared = (node) => !!declared(node) || (node.children || []).some(anyDeclared);
+  // Where the blocks are drawn as a figure: the steps of this run whose blocks have a flow.
+  const figureSteps = (selected.steps || []).filter((s) => (s.blocks?.flow || []).length).map((s) => s.name);
   return Object.entries(mine).map(([name, tree]) => {
     const indexes = withArch.map((r) => archIndex(r.steps.find((s) => s.name === stepName).architecture[name] || {children: []}));
     const bestIndex = best[name] ? archIndex(best[name]) : {};
@@ -2293,32 +2328,48 @@ function modelPanels(stepName, model, selected, bestRun) {
       return varies[path] = any;
     };
     mark(tree, "");
+    const someDeclared = anyDeclared(tree);
     const box = (node, path, depth) => {
       const own = variants(path);
+      const decl = declared(node);
       const other = bestIndex[path];
       const changed = selected !== bestRun && (!other || sig(other) !== sig(node));
       const kids = node.children || [];
       const key = `${stepName}/${name}${path}`;
-      const open = kids.length && (depth < 2 || varies[path] || mapState.archOpen.has(key));
+      const open = kids.length && (mapState.archOpen.has(key) || (someDeclared
+        ? depth === 0 || kids.some(anyDeclared)              // down to the declared blocks only
+        : depth < 2 || varies[path]));
+      // A list of N identical layers (folded as one child "0–2 ×3") is itself "×3".
+      const repeat = decl?.repeat || node.repeat || (kids.length === 1 && kids[0].repeat ? kids[0].repeat : null);
+      const colors = decl ? roleColors(decl.role) : null;
       const grow = Math.max(1, Math.log10((node.params || 0) + 10) - 1);
-      const title = `${node.class}${node.extra ? `\n${node.extra}` : ""}\n${(node.params || 0).toLocaleString()} parameters`
+      const title = `${decl ? `${decl.name}${decl.role ? ` (${decl.role})` : ""}${decl.doc ? `\n${decl.doc}` : ""}\n\n` : ""}${node.class}${node.extra ? `\n${node.extra}` : ""}\n${(node.params || 0).toLocaleString()} parameters`
         + (own.size > 1 ? `\nacross runs: ${[...own.entries()].map(([t, n]) => `${t.split(" ")[0]} ×${n}`).join(" · ")}` : "")
         + (changed ? `\nbest run: ${other ? sig(other).split(" ")[0] : "absent"}` : "");
-      return el("div", {class: `abox depth-${Math.min(depth, 4)}${own.size > 1 ? " varies" : varies[path] ? " varies-inside" : ""}${changed ? " changed" : ""}${node.repeat ? " stacked" : ""}${kids.length ? "" : " leaf"}`,
-          style: {flex: `${grow.toFixed(2)} 1 ${kids.length ? 200 : 96}px`}, title},
-        el("div", {class: "abox-head"}, el("span", {class: "abox-name"}, depth ? node.name : name),
-          node.repeat ? el("span", {class: "abox-repeat"}, `×${node.repeat}`) : null),
+      const style = {flex: `${grow.toFixed(2)} 1 ${kids.length ? 200 : 96}px`};
+      if (colors) Object.assign(style, {"--role-fill": colors[0], "--role-stroke": colors[1], "--role-text": colors[2]});
+      return el("div", {class: `abox depth-${Math.min(depth, 4)}${own.size > 1 ? " varies" : varies[path] ? " varies-inside" : ""}${changed ? " changed" : ""}${repeat ? " stacked" : ""}${kids.length ? "" : " leaf"}${decl ? " declared" : ""}`,
+          style, title},
+        el("div", {class: "abox-head"}, el("span", {class: "abox-name"}, decl ? decl.name : depth ? node.name : name),
+          decl?.role ? el("span", {class: "abox-role"}, decl.role) : null,
+          repeat ? el("span", {class: "abox-repeat"}, `×${repeat}`) : null,
+          decl?.shared ? el("span", {class: "abox-shared", title: "the same weights, applied again"}, "shared") : null),
         el("div", {class: "abox-class"}, short(node.class)),
         el("div", {class: "abox-meta"}, [params(node.params || 0), dims(node.extra)].filter(Boolean).join(" · ")),
         kids.length ? (open
           ? el("div", {class: "abox-kids"}, kids.map((c) => box(c, `${path}/${archPathName(c.name)}`, depth + 1)))
-          : el("button", {class: "abox-more", onclick: (e) => { e.stopPropagation(); mapState.archOpen.add(key); renderProjectsView(); }}, `${kids.length} block${kids.length > 1 ? "s" : ""} inside`)) : null);
+          : el("button", {class: "abox-more", onclick: (e) => { e.stopPropagation(); mapState.archOpen.add(key); renderProjectsView(); }},
+              someDeclared ? `${kids.length} PyTorch module${kids.length > 1 ? "s" : ""}` : `${kids.length} block${kids.length > 1 ? "s" : ""} inside`)) : null);
     };
     return el("div", {class: "card block model-panel"},
-      el("h4", {}, `Model of step “${stepName}”${name !== "model" ? ` (${name})` : ""} · ${short(tree.class)} · ${params(tree.params || 0)} parameters`,
-        withArch.length > 1 ? el("span", {class: "faint small"}, ` · compared over ${withArch.length} runs`) : null),
+      el("h4", {}, `Model of step “${stepName}”${name !== "model" ? ` (${name})` : ""} · ${declared(tree)?.name || short(tree.class)} · ${params(tree.params || 0)} parameters`,
+        withArch.length > 1 ? el("span", {class: "faint small"}, ` · compared over ${withArch.length} runs`) : null,
+        figureSteps.length && selected.method ? el("a", {class: "figure-link", href: `#/projects/${encodeURIComponent(projectPage.project.name)}/${encodeURIComponent(selected.method)}`,
+          onclick: () => { mapState.scrollTo = `blocks-${figureSteps[0]}`; }}, `figure of its blocks (step “${figureSteps[0]}”) →`) : null),
       el("div", {class: "abox-root"}, box(tree, "", 0)),
-      el("div", {class: "tiny muted", style: {marginTop: "6px"}}, "A block holds its sub-blocks; its width follows its size. Colored: differs across runs; light: something inside does; outlined: differs from the best run. Hover a block for its class and dimensions. The parts of the method and their code: declare them with @useml.block."));
+      el("div", {class: "tiny muted", style: {marginTop: "6px"}}, someDeclared
+        ? "The blocks declared with @useml.block carry their name, role (left border and tag), ×N and shared; hover one for its doc. The PyTorch modules inside them are folded: click to open. Its width follows its size. Colored: differs across runs; light: something inside does; outlined: differs from the best run."
+        : "A block holds its sub-blocks; its width follows its size. Colored: differs across runs; light: something inside does; outlined: differs from the best run. Hover a block for its class and dimensions. The parts of the method and their code: declare them with @useml.block."));
   });
 }
 // ── the blocks declared in the code (@useml.block): how values flow between them ──
@@ -2882,7 +2933,7 @@ function blockPanels(stepName, model, selected, bestRun) {
   const mode = mapState.blockMode[stepName] || "figure";
   const modeTabs = el("span", {class: "seg"}, [["figure", "figure"], ["details", "versions and settings"]].map(([m, text]) =>
     el("button", {class: `seg-btn${mode === m ? " on" : ""}`, onclick: () => { mapState.blockMode[stepName] = m; renderProjectsView(); }}, text)));
-  return [el("div", {class: "card block model-panel"},
+  return [el("div", {class: "card block model-panel", id: `blocks-${stepName}`},
     el("h4", {class: "blocks-head"}, el("span", {}, `Blocks of step “${stepName}”`, el("span", {class: "faint small"}, ` · ${Object.keys(blocks).length} declared with @useml.block${withBlocks.length > 1 ? ` · compared over ${withBlocks.length} runs` : ""}`)), modeTabs),
     mode === "details" ? mixBar : null,
     crumbs.length ? el("div", {class: "toolbar"}, el("a", {href: "#", onclick: (e) => { e.preventDefault(); mapState.blockScope[scopeKey] = null; renderProjectsView(); }}, stepName),
@@ -3464,6 +3515,7 @@ function ablationSection(project, allRuns, {scope}) {
     ranks[col.id] = sortedValues.slice(0, 2);
   }
   const topRun = ordered.find((r) => !r.live && typeof score(r) === "number");
+  const oracles = scope === "method" ? oracleRows(project, chosen.cols) : [];
   const benches = [...new Set(chosen.cols.map((c) => c.bench))];
   const head1 = el("tr", {}, el("th", {rowspan: "2", class: "run-col"}, "Run"),
     vary.length ? el("th", {colspan: String(vary.length), class: "group-head group-end"}, "Components") : null,
@@ -3489,7 +3541,19 @@ function ablationSection(project, allRuns, {scope}) {
     return el("tr", {class: run === topRun ? "top-row" : "", onclick: () => run.live ? go(`#/exp/${encodeURIComponent(run.alias)}/${encodeURIComponent(run.experience)}`)
       : go(`#/run/${encodeURIComponent(project.name)}/${run.id}`)}, cells);
   })));
-  const table = el("table", {class: "paper"}, el("thead", {}, head1, head2), ...bodies);
+  // The oracle of each reference method: its best score per column, from any of its runs.
+  const oracleBody = oracles.length ? el("tbody", {class: "oracle"}, oracles.map((o) => el("tr", {},
+    el("td", {class: "run-col", title: `the best score of each column among the runs of ${o.method}, whichever run it is`}, `best of ${o.method}`),
+    vary.length ? el("td", {colspan: String(vary.length), class: "group-end"}) : null,
+    chosen.cols.map((c) => {
+      const v = o.best[c.id], ours = ranks[c.id][0];
+      const beats = typeof v === "number" && typeof ours === "number" && (lowerCol(c) ? v < ours : v > ours);
+      const last = c === chosen.cols.filter((x) => x.bench === c.bench).slice(-1)[0];
+      return el("td", {class: `num${beats ? " beats" : ""}${last ? " group-end" : ""}`, title: o.from[c.id] ? o.from[c.id].experience : "",
+        style: o.from[c.id] ? {cursor: "pointer"} : null, onclick: o.from[c.id] ? () => go(`#/run/${encodeURIComponent(project.name)}/${o.from[c.id].id}`) : null},
+        typeof v === "number" ? number(v) : "–");
+    })))) : null;
+  const table = el("table", {class: "paper"}, el("thead", {}, head1, head2), ...bodies, oracleBody);
   const fixedText = fixed.filter((k) => !isPlumbing(k, null)).slice(0, 12).map((k) => `${shortKey(k)} = ${show(withMethod.find((r) => r.factors && k in r.factors)?.factors[k])}`).join(" · ");
   const chips = names.length > 1 ? el("div", {class: "toolbar"}, el("span", {class: "small muted"}, "family"),
     el("div", {class: "chips"}, names.map((n) => el("button", {class: `chip${n === current ? " on" : ""}`, title: `runs named ${view.method}/${n}/…`,
@@ -3513,7 +3577,7 @@ function ablationSection(project, allRuns, {scope}) {
     renderProjectsView();
   };
   const noResults = !chosen.cols.length;
-  const exportText = (format) => paperExport(format, {vary, cols: chosen.cols, blocks, values, ranks, twins});
+  const exportText = (format) => paperExport(format, {vary, cols: chosen.cols, blocks, values, ranks, twins, oracles});
   const copy = (format) => async (event) => {
     try { await navigator.clipboard.writeText(exportText(format)); event.target.textContent = "copied"; }
     catch (error) { toast(`The ${format} table:`, null); }
@@ -3538,7 +3602,8 @@ function ablationSection(project, allRuns, {scope}) {
         el("button", {class: "btn small", onclick: copy("latex")}, "Copy LaTeX"),
         el("button", {class: "btn small", onclick: copy("markdown")}, "Copy Markdown")),
       el("div", {}, el("b", {}, "Bold"), ": best per column, ", el("u", {}, "underlined"), ": second best; the highlighted row is the best on the first column.",
-        blockKey && !mapState.flat ? ` Blocks: by ${shortKey(blockKey)}.` : "", " Click a row for the run.")));
+        blockKey && !mapState.flat ? ` Blocks: by ${shortKey(blockKey)}.` : "", " Click a row for the run.",
+        oracles.length ? ` In italics, under the table: the best score of each reference method (status "reference" or "baseline") on each column, taken from any of its runs; dark when it beats this table's best.` : "")));
   // Correlations on the same columns.
   const tableRuns = runs.map((r) => ({...r, results: Object.fromEntries(chosen.cols.map((c) => [`${shortBench(c.bench)} · ${c.metric}`, values(r)[c.id]]).filter(([, v]) => typeof v === "number"))}));
   const correlations = correlationSection(tableRuns, vary, chosen.cols.slice(0, 6).map((c) => `${shortBench(c.bench)} · ${c.metric}`));
@@ -3606,6 +3671,26 @@ function benchOf(run, key) {
   const names = short.split("/");
   return {bench: names.length > 1 ? names.slice(0, -1).join("/") : (parts[0] || "·"), metric};
 }
+function oracleRows(project, cols) {
+  // The methods declared as references (their status says "reference" or "baseline"), other
+  // than the one shown: for each, its best value on each column, and the run it comes from.
+  if (!cols.length) return [];
+  const methods = Object.entries(project.methods || {})
+    .filter(([name, m]) => name !== view.method && /reference|baseline/i.test(String(m.status || ""))).map(([name]) => name);
+  const runs = pageRuns().filter((r) => !r.live);
+  return methods.map((method) => {
+    const best = {}, from = {};
+    for (const run of runs.filter((r) => r.method === method)) {
+      const vals = columnValues(run);
+      for (const c of cols) {
+        const v = vals[c.id];
+        if (typeof v !== "number") continue;
+        if (best[c.id] === undefined || (lowerIsBetter(c.metric) ? v < best[c.id] : v > best[c.id])) { best[c.id] = v; from[c.id] = run; }
+      }
+    }
+    return {method, best, from};
+  }).filter((o) => Object.keys(o.best).length);
+}
 function columnValues(run) {
   if (run._columns) return run._columns;
   const out = {};
@@ -3656,7 +3741,7 @@ function mark(value) {
   if (value === null || value === undefined) return el("span", {class: "faint"}, "–");
   return cell(value);
 }
-function paperExport(format, {vary, cols, blocks, values, ranks}) {
+function paperExport(format, {vary, cols, blocks, values, ranks, oracles = []}) {
   const text = (v) => v === true ? (format === "latex" ? "\\checkmark" : "✓") : v === false ? (format === "latex" ? "$\\times$" : "×")
     : v === null || v === undefined ? (format === "latex" ? "--" : "–") : show(v);
   const esc = (t) => format === "latex" ? String(t).replace(/([_%&#$])/g, "\\$1") : String(t).replace(/\|/g, "\\|");
@@ -3673,6 +3758,7 @@ function paperExport(format, {vary, cols, blocks, values, ranks}) {
     const header = [view.kind === "bench" ? "Model" : "Run", ...vary.map(shortKey), ...cols.map((c) => `${shortBench(c.bench)} ${c.metric}`)];
     const lines = [`| ${header.map(esc).join(" | ")} |`, `|${header.map(() => "---").join("|")}|`];
     for (const rows of blocks) for (const run of rows) lines.push(`| ${[esc(name(run)), ...vary.map((k) => esc(text(run.factors?.[k]))), ...cols.map((c) => score(c, run))].join(" | ")} |`);
+    for (const o of oracles) lines.push(`| ${[`_best of ${esc(o.method)}_`, ...vary.map(() => ""), ...cols.map((c) => typeof o.best[c.id] === "number" ? `_${number(o.best[c.id])}_` : "–")].join(" | ")} |`);
     return lines.join("\n") + "\n";
   }
   const spec = `l${"c".repeat(vary.length)}${benches.map((b) => "c".repeat(cols.filter((c) => c.bench === b).length)).join("")}`;
@@ -3686,6 +3772,11 @@ function paperExport(format, {vary, cols, blocks, values, ranks}) {
     lines.push("\\midrule");
     for (const run of rows) lines.push([esc(name(run)), ...vary.map((k) => esc(text(run.factors?.[k]))), ...cols.map((c) => score(c, run))].join(" & ") + " \\\\");
   });
+  if (oracles.length) {
+    lines.push("\\midrule");
+    for (const o of oracles) lines.push([`\\textit{best of ${esc(o.method)}}`, ...vary.map(() => ""),
+      ...cols.map((c) => typeof o.best[c.id] === "number" ? `\\textit{${number(o.best[c.id])}}` : "--")].join(" & ") + " \\\\");
+  }
   lines.push("\\bottomrule", "\\end{tabular}");
   return lines.join("\n") + "\n";
 }
