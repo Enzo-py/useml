@@ -66,6 +66,35 @@ def test_skill_has_frontmatter():
     assert text.startswith("---\nname: useml\ndescription: ")
 
 
+def test_skill_install(tmp_path, monkeypatch, capsys):
+    """`useml skill install` writes the shipped SKILL.md in the project (or the home with
+    --user), front matter first; `useml check` flags a copy older than this useml."""
+    from useml import _setup, _skill
+
+    project, home = tmp_path / "proj", tmp_path / "user-home"
+    (project / "src").mkdir(parents=True)
+    (project / "useml.toml").write_text("[exp]\nroot = 'experiences'\n")
+    home.mkdir()
+    monkeypatch.chdir(project / "src")
+    monkeypatch.setenv("HOME", str(home))
+    assert _skill.copies() == []
+    assert cli.main(["skill", "install"]) == 0
+    written = project / ".claude" / "skills" / "useml" / "SKILL.md"
+    assert written.read_text().startswith("---\nname: useml\ndescription: ")
+    assert "useml skill install" in written.read_text()
+    assert _skill.install() == (written, "unchanged")
+    assert cli.main(["skill", "install", "--user"]) == 0
+    assert (home / ".claude" / "skills" / "useml" / "SKILL.md").is_file()
+    assert [c["state"] for c in _skill.copies()] == ["current", "current"]
+    written.write_text(written.read_text().replace("Working with useml", "Old words"))
+    flagged = [c for c in _setup.checks() if c["area"] == "skill" and c["level"] == "warn"]
+    assert [c["fix"] for c in flagged] == ["useml skill install"]
+    capsys.readouterr()
+    assert cli.main(["skill", "status"]) == 0
+    assert "outdated" in capsys.readouterr().out
+    assert _skill.install()[1] == "updated"
+
+
 def test_docs_command(capsys):
     assert cli.main(["docs"]) == 0
     listing = capsys.readouterr().out

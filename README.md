@@ -260,6 +260,7 @@ runs. See [projects](src/useml/docs/projects.md).
 useml info                          # machines, what runs, what failed, projects (~300 tokens)
 useml info project robust-vision -m wide    # a method's runs: results, factors that differ
 claude mcp add useml -- useml mcp   # the same as read-only tools for Claude Code (MCP)
+useml skill install                 # useml's skill for AI coding assistants, in this project
 ```
 
 ### Runs that survive, crashes that explain themselves

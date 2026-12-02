@@ -370,7 +370,7 @@ def init(project=None, *, root=None, store=None, yes: bool = False, machine: boo
 LEVELS = {"ok": "✓", "warn": "⚠", "fail": "✗"}
 #: The order in which areas are printed.
 AREAS = ("config", "folders", "caches", "downloads", "store", "processed", "configs",
-         "datasets", "experiences", "system")
+         "datasets", "experiences", "system", "skill")
 LOW_FREE_BYTES = 20 << 30          # below 20 GB free, a cache folder is about to fill up
 
 
@@ -600,6 +600,18 @@ def checks(*, measure: bool = False) -> list[dict]:
         warning = logout_kills_processes()
         if warning:
             add("fail", "system", warning, "loginctl enable-linger $USER")
+    except Exception:                                        # noqa: BLE001
+        pass
+    try:
+        from . import _skill
+
+        for copy in _skill.copies():                  # only the copies that exist: no nagging
+            user = copy["scope"] == "user"
+            if copy["state"] == "current":
+                add("ok", "skill", f"AI skill ({copy['scope']}): current")
+            else:
+                add("warn", "skill", f"AI skill ({copy['scope']}) {copy['path']}: older than this "
+                    "useml", "useml skill install" + (" --user" if user else ""))
     except Exception:                                        # noqa: BLE001
         pass
     order = {area: index for index, area in enumerate(AREAS)}

@@ -484,8 +484,10 @@ dashboard keeps them. The **Projects** tab shows:
   outlined where the chosen run differs from the best. Only runs started with useml 1.9 or
   later have it; nothing is imported to get it, and no weight is read. A module whose
   class is a declared block is drawn under the block's name, with its role, `×N` and
-  `shared`, and its doc on hover; the plain PyTorch modules inside it (`Sequential`,
-  `Linear`…) stay folded until clicked, and a link leads to the figure of the blocks. **The blocks of
+  `shared`, its doc, what it takes and gives (with shapes, from the step where it ran),
+  its settings, its tools and the declared functions it calls. The plain PyTorch modules
+  inside it (`Sequential`, `Linear`…) are listed as short lines, three levels deep; a
+  click draws them as boxes. A link leads to the figure of the blocks. **The blocks of
   the method** (useml 2.0): the parts you declare with `@useml.block` (see "Blocks" below)
   are drawn per step as a flow — inputs → blocks → outputs, each arrow labelled with the
   value it carries — with each block's settings and the version of its code; a block that

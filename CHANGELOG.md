@@ -5,6 +5,26 @@ tag (`v2.7.0`) and a release on [PyPI](https://pypi.org/project/useml/#history).
 
 "To do" lists what a version asks of you after `pip install -U "useml[monitor]"`.
 
+## 2.9.0 — 2026-12-02
+
+A model drawn like a paper's figure; useml's skill for AI assistants.
+
+- The Modeling page opens on the figure of the model: the step where data goes through
+  its blocks, ready for a paper. The PyTorch modules come under it, as details.
+- New figure option `layers` (on by default): each block shows its parameter count and
+  its layers as small boxes, in the order of the code (`Conv2d 3→32 k8 → Encoder layer
+  ×6`), taken from the PyTorch module of the same class. Nothing to declare.
+- In the model panel, each declared block shows its doc, what it takes and gives (with
+  shapes), its settings, its tools and the functions it calls; its PyTorch modules are
+  listed three levels deep, a click draws them as boxes.
+- `useml skill install` writes useml's skill (SKILL.md) in `.claude/skills/useml/` of the
+  project, `--user` in your home; `useml skill status` says where it is and whether it is
+  current; `useml check` flags a copy older than the useml installed.
+- Convolutions read `3→32 k8` instead of `3`.
+
+To do: after an upgrade, `useml skill install` again where it is installed (`useml check`
+says so).
+
 ## 2.8.1 — 2026-12-02
 
 The model panel knows the blocks; the baselines next to the ablation table.

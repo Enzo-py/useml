@@ -273,6 +273,30 @@ def _docs(args) -> int:
     return 0
 
 
+def _skill(args) -> int:
+    from . import _skill as skill
+
+    if args.skill_command == "install":
+        path, done = skill.install(user=args.user)
+        print(f"{done}: {path}")
+        if done != "unchanged":
+            print("AI assistants that read .claude/skills (Claude Code…) now load it; "
+                  "after `pip install -U useml`, run this again (useml check reminds you).")
+            if not args.user:
+                print("Commit it to share it with the project; or install it for you only "
+                      "with --user.")
+        return 0
+    found = skill.copies()
+    if not found:
+        print("not installed: useml skill install (this project) or useml skill install --user")
+        return 0
+    for copy in found:
+        fix = "" if copy["state"] == "current" else \
+            f"  → useml skill install{' --user' if copy['scope'] == 'user' else ''}"
+        print(f"{copy['scope']:<8} {copy['state']:<9} {copy['path']}{fix}")
+    return 0
+
+
 def _datasets(args) -> int:
     from . import datasets
 
@@ -778,6 +802,13 @@ def build_parser() -> argparse.ArgumentParser:
     docs_parser = commands.add_parser("docs", help="read the documentation")
     docs_parser.add_argument("topic", nargs="?")
     docs_parser.add_argument("--path", action="store_true", help="print the docs folder")
+    skill_parser = commands.add_parser("skill", help="the useml skill for AI coding assistants")
+    skill_commands = skill_parser.add_subparsers(dest="skill_command", required=True)
+    skill_install = skill_commands.add_parser(
+        "install", help="write .claude/skills/useml/SKILL.md in this project (or --user)")
+    skill_install.add_argument("--user", action="store_true",
+                               help="in ~/.claude/skills: for every project of this user")
+    skill_commands.add_parser("status", help="where the skill is installed, and if it is current")
     check_parser = commands.add_parser("check", help="check that everything is in place")
     check_parser.add_argument("--measure", action="store_true",
                                help="also measure the caches left in the home (slow)")
@@ -1065,6 +1096,8 @@ def main(argv=None) -> int:
         return 0
     if args.command == "docs":
         return _docs(args)
+    if args.command == "skill":
+        return _skill(args)
     if args.command == "check":
         from ._setup import LEVELS, checks
 

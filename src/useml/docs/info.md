@@ -95,5 +95,20 @@ Give the full path of `useml` if it is not on the assistant's PATH (`which useml
 assistants take the same command (`useml mcp`, standard input and output) in their MCP
 settings. Without MCP, an assistant that can run commands uses `useml info` directly.
 
+## For an AI coding assistant: the skill
+
+A skill is a short guide an assistant loads when the task needs it. useml ships one (which
+guide to read, which commands exist, how to diagnose a run):
+
+```bash
+useml skill install          # .claude/skills/useml/SKILL.md in this project (commit it to share it)
+useml skill install --user   # ~/.claude/skills/useml/SKILL.md, for every project of yours
+useml skill status           # where it is installed, and whether it is current
+```
+
+Claude Code reads both folders; other assistants that read `.claude/skills` do too. After
+`pip install -U useml`, run the same command again: `useml check` says when a copy is
+older than the useml installed. The copy holds only useml's own text.
+
 What leaves your computer: what the assistant reads is sent to it, like anything you
 paste. The views hold what the dashboard holds (masked paths, no code), nothing more.

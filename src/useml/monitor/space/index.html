@@ -493,7 +493,21 @@
   .model-panel .figure-link { font-size: 12px; font-weight: 400; margin-left: 8px; }
   .abox-class { font: 650 13px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .abox-meta { font-size: 11px; color: var(--faint); }
-  .abox-kids { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; align-items: stretch; }
+  .abox-kids { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; align-items: flex-start; }
+  .abox-details { display: grid; gap: 3px; margin-top: 5px; font-size: 11.5px; min-width: 0; }
+  .abox-doc { color: var(--muted); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .abox-io { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .abox-io .mono { font-size: 10.5px; color: var(--muted); }
+  .abox-settings, .abox-tools { display: flex; flex-wrap: wrap; gap: 4px; }
+  .abox-set { font: 10.5px var(--mono); padding: 1px 5px; border-radius: 4px; background: var(--surface-2); color: var(--muted); }
+  .abox-set b { color: var(--text); font-weight: 650; }
+  .abox-tool { font-size: 10.5px; padding: 1px 6px; border-radius: 4px; background: #ffeedd; color: #7c2d12; border: 1px solid #f5c79f; }
+  .abox-mods { margin-top: 6px; padding: 5px 7px; border: 1px dashed var(--line); border-radius: 6px; cursor: pointer; font-size: 11px; display: grid; gap: 1px; min-width: 0; }
+  .abox-mods:hover { border-color: var(--accent); }
+  .abox-mods-head { font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: var(--faint); margin-bottom: 2px; }
+  .abox-mod { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .abox-mod .mono { font-size: 10.5px; }
+  .abox-mod-name { color: var(--muted); }
   .abox-more { align-self: start; margin-top: 4px; border: 1px dashed var(--line); background: transparent; border-radius: 6px; font-size: 11px; color: var(--muted); padding: 2px 8px; }
 
   /* the pipeline of phases */
@@ -2063,7 +2077,12 @@ function renderPhase(root) {
       Object.keys(models).length ? el("div", {class: "stack"}, Object.entries(models).map(([cls, info]) => {
         const methodRuns = runs.filter((r) => (r.method || "(unassigned)") === (info.method || "(unassigned)"));
         const model = schemaModel(methodRuns.filter((r) => (r.steps || []).some((s) => s.name === info.step)));
-        return el("div", {}, el("div", {class: "small muted", style: {margin: "0 0 4px"}}, `${info.method || "(unassigned)"} · step ${info.step} · in ${info.runs} run${info.runs > 1 ? "s" : ""}`),
+        // The figure of the model: the step where data goes through its blocks (the step
+        // that builds it only creates them), drawn first; the PyTorch modules under it.
+        const flowStep = (info.run.steps || []).find((s) => (s.blocks?.flow || []).length)?.name;
+        const flowModel = flowStep ? schemaModel(methodRuns.filter((r) => (r.steps || []).some((s) => s.name === flowStep))) : null;
+        return el("div", {class: "stack"}, el("div", {class: "small muted", style: {margin: "0 0 4px"}}, `${info.method || "(unassigned)"} · step ${info.step} · in ${info.runs} run${info.runs > 1 ? "s" : ""}`),
+          ...(flowModel ? blockPanels(flowStep, flowModel, info.run, info.run) : []),
           ...(model ? modelPanels(info.step, model, info.run, info.run) : []));
       })) : el("div", {class: "card empty-now"}, "No model recorded yet: a step that returns a PyTorch module (useml ≥ 1.9) shows it here.")));
   } else if (phase[0] === "training") {
@@ -2290,6 +2309,9 @@ function dims(extra) {
     const kernel = extra.match(/kernel_size=\(?(\d+)/);
     return `${io[1]}→${io[2]}${kernel ? ` k${kernel[1]}` : ""}`;
   }
+  // Convolutions print their channels first: "3, 32, kernel_size=(8, 8)" → "3→32 k8".
+  const conv = extra.match(/^(\d+), (\d+), kernel_size=\(?(\d+)/);
+  if (conv) return `${conv[1]}→${conv[2]} k${conv[3]}`;
   const tuple = extra.match(/^\(?\s*([\d, ]+?)\s*,?\s*\)?(?:,|$)/);
   if (tuple) return tuple[1].replace(/\s+/g, "");
   return extra.length > 28 ? `${extra.slice(0, 27)}…` : extra;
@@ -2310,9 +2332,19 @@ function modelPanels(stepName, model, selected, bestRun) {
     if (!b.class) continue;
     const seen = declaredBy[b.class];
     if (!seen) declaredBy[b.class] = {...b};
-    else for (const k of ["role", "doc", "repeat", "shared", "tools"]) if (seen[k] === undefined && b[k] !== undefined) seen[k] = b[k];
+    else for (const k of ["role", "doc", "repeat", "shared", "tools", "settings", "inside"]) if (seen[k] === undefined && b[k] !== undefined) seen[k] = b[k];
+    // What it takes and gives: from a step where it ran (the build step only creates it).
+    const target = declaredBy[b.class];
+    for (const k of ["inputs", "outputs"]) if (!Object.keys(target[k] || {}).length && Object.keys(b[k] || {}).length) target[k] = b[k];
   }
   const declared = (node) => declaredBy[node.class] || null;
+  // Declared blocks that are not modules of the tree (functions: tools, helpers), by the
+  // block they are called inside.
+  const treeClasses = new Set();
+  const collect = (n) => { treeClasses.add(n.class); (n.children || []).forEach(collect); };
+  Object.values(mine).forEach(collect);
+  const calledInside = {};
+  for (const b of Object.values(declaredBy)) if (b.inside && !treeClasses.has(b.class)) (calledInside[b.inside] ||= []).push(b);
   const anyDeclared = (node) => !!declared(node) || (node.children || []).some(anyDeclared);
   // Where the blocks are drawn as a figure: the steps of this run whose blocks have a flow.
   const figureSteps = (selected.steps || []).filter((s) => (s.blocks?.flow || []).length).map((s) => s.name);
@@ -2356,10 +2388,13 @@ function modelPanels(stepName, model, selected, bestRun) {
           decl?.shared ? el("span", {class: "abox-shared", title: "the same weights, applied again"}, "shared") : null),
         el("div", {class: "abox-class"}, short(node.class)),
         el("div", {class: "abox-meta"}, [params(node.params || 0), dims(node.extra)].filter(Boolean).join(" · ")),
+        decl ? blockDetails(decl, calledInside[decl.name] || []) : null,
         kids.length ? (open
           ? el("div", {class: "abox-kids"}, kids.map((c) => box(c, `${path}/${archPathName(c.name)}`, depth + 1)))
-          : el("button", {class: "abox-more", onclick: (e) => { e.stopPropagation(); mapState.archOpen.add(key); renderProjectsView(); }},
-              someDeclared ? `${kids.length} PyTorch module${kids.length > 1 ? "s" : ""}` : `${kids.length} block${kids.length > 1 ? "s" : ""} inside`)) : null);
+          : someDeclared
+            ? moduleList(kids, () => { mapState.archOpen.add(key); renderProjectsView(); })
+            : el("button", {class: "abox-more", onclick: (e) => { e.stopPropagation(); mapState.archOpen.add(key); renderProjectsView(); }},
+                `${kids.length} block${kids.length > 1 ? "s" : ""} inside`)) : null);
     };
     return el("div", {class: "card block model-panel"},
       el("h4", {}, `Model of step “${stepName}”${name !== "model" ? ` (${name})` : ""} · ${declared(tree)?.name || short(tree.class)} · ${params(tree.params || 0)} parameters`,
@@ -2368,9 +2403,45 @@ function modelPanels(stepName, model, selected, bestRun) {
           onclick: () => { mapState.scrollTo = `blocks-${figureSteps[0]}`; }}, `figure of its blocks (step “${figureSteps[0]}”) →`) : null),
       el("div", {class: "abox-root"}, box(tree, "", 0)),
       el("div", {class: "tiny muted", style: {marginTop: "6px"}}, someDeclared
-        ? "The blocks declared with @useml.block carry their name, role (left border and tag), ×N and shared; hover one for its doc. The PyTorch modules inside them are folded: click to open. Its width follows its size. Colored: differs across runs; light: something inside does; outlined: differs from the best run."
+        ? "Each block declared with @useml.block shows its name, role (left border and tag), ×N and shared, its doc, what it takes (→) and gives (←) with their shapes, its settings, its tools and the functions it calls; then its PyTorch modules as a list (click it to draw them as boxes). A box's width follows its size. Colored: differs across runs; light: something inside does; outlined: differs from the best run."
         : "A block holds its sub-blocks; its width follows its size. Colored: differs across runs; light: something inside does; outlined: differs from the best run. Hover a block for its class and dimensions. The parts of the method and their code: declare them with @useml.block."));
   });
+}
+function blockDetails(decl, called) {
+  // What the code declared about a block: doc, inputs and outputs with their shapes,
+  // settings (the other blocks it holds are drawn, not listed), tools, functions it calls.
+  const io = (items, arrow) => Object.entries(items || {}).map(([k, t]) =>
+    el("div", {class: "abox-io", title: `${k}: ${t.type || ""}${t.hint ? ` (declared ${t.hint})` : ""}`}, el("span", {class: "faint"}, arrow), ` ${k} `, el("span", {class: "mono"}, shortType(t.type || t.hint || ""))));
+  const settings = Object.entries(decl.settings || {}).filter(([, v]) => !(v && typeof v === "object" && "$block" in v));
+  const tools = Array.isArray(decl.tools) ? decl.tools.map((t) => [t, ""]) : Object.entries(decl.tools || {});
+  const parts = [
+    decl.doc ? el("div", {class: "abox-doc", title: decl.doc}, decl.doc.replace(/`/g, "")) : null,
+    ...io(decl.inputs, "→"), ...io(decl.outputs, "←"),
+    settings.length ? el("div", {class: "abox-settings"}, settings.map(([k, v]) => el("span", {class: "abox-set", title: `${k} = ${JSON.stringify(v)}`}, `${k} `, el("b", {}, show(v))))) : null,
+    tools.length || called.length ? el("div", {class: "abox-tools"},
+      tools.map(([t, doc]) => el("span", {class: "abox-tool", title: doc || t}, `🔧 ${t}`)),
+      called.map((b) => el("span", {class: "abox-tool", title: `${b.name}${b.role ? ` (${b.role})` : ""}${b.doc ? `\n${b.doc}` : ""}`},
+        `${b.role === "tool" ? "🔧" : "ƒ"} ${b.name}`))) : null,
+  ].filter(Boolean);
+  return parts.length ? el("div", {class: "abox-details"}, parts) : null;
+}
+function moduleList(kids, openAsBoxes) {
+  // The plain PyTorch modules under a declared block, as short lines three levels deep:
+  // "embed  Sequential · 8.6K", then its parts indented. A click draws them as boxes.
+  const lines = [];
+  const add = (node, depth) => {
+    lines.push(el("div", {class: "abox-mod", style: {paddingLeft: `${depth * 12}px`}},
+      el("span", {class: "abox-mod-name"}, node.name), " ", el("span", {class: "mono"}, short(node.class)),
+      node.repeat ? el("span", {class: "abox-repeat"}, ` ×${node.repeat}`) : null,
+      el("span", {class: "faint"}, ` · ${[node.params ? params(node.params) : null, dims(node.extra)].filter(Boolean).join(" · ") || "no weight"}`)));
+    if (depth < 2) for (const c of node.children || []) add(c, depth + 1);
+    else if ((node.children || []).length) lines.push(el("div", {class: "abox-mod faint", style: {paddingLeft: `${(depth + 1) * 12}px`}}, `${node.children.length} inside`));
+  };
+  for (const k of kids) add(k, 0);
+  const shown = lines.slice(0, 14);
+  return el("div", {class: "abox-mods", title: "click: draw them as boxes", onclick: (e) => { e.stopPropagation(); openAsBoxes(); }},
+    el("div", {class: "abox-mods-head"}, `PyTorch modules (${kids.length})`), shown,
+    lines.length > shown.length ? el("div", {class: "abox-mod faint"}, `… ${lines.length - shown.length} more lines`) : null);
 }
 // ── the blocks declared in the code (@useml.block): how values flow between them ──
 function shownType(t) {
@@ -2469,7 +2540,7 @@ function figureScope(mine, scope) {
   }
   return {scope, frame};
 }
-function figureSvg(mine, scope, opts, shown, frame = null) {
+function figureSvg(mine, scope, opts, shown, frame = null, sizes = {}) {
   // shown: {"input:x"|"output:y": [example fields]}; frame: the block whose inside this is
   // (drawn around the blocks). Returns {svg, width, height, order}.
   const blocks = mine.blocks, visible = (n) => blocks[n] && blocks[n].figure !== false;
@@ -2517,7 +2588,21 @@ function figureSvg(mine, scope, opts, shown, frame = null) {
     n.docLines = opts.docs && b.doc ? wrapText(b.doc, 11, n.w - 24, 3) : [];
     const settings = Object.entries(b.settings || {}).filter(([, v]) => !(v && typeof v === "object" && v.$block));
     n.setLines = opts.settings ? settings.slice(0, 4).map(([k, v]) => { const t = `${k} = ${typeof v === "object" ? JSON.stringify(v) : v}`; return t.length > 34 ? `${t.slice(0, 33)}…` : t; }) : [];
-    n.h = 46 + n.docLines.length * 14 + (n.setLines.length ? n.setLines.length * 13 + 6 : 0) + (n.kids.length ? n.kidsH + 18 : 0) + 8;
+    // its size and its layers, from the PyTorch module of the same class
+    const size = opts.sizes ? sizes[n.name] : null;
+    n.sizeLines = size ? [`${params(size.params)} parameters`] : [];
+    // its layers (the PyTorch modules of its class), drawn as small boxes in rows, in the
+    // order the code defines them; not when it holds declared blocks (those are drawn).
+    n.layerRows = [];
+    if (size && !n.kids.length && size.layers.length) {
+      const items = size.layers.map((l) => ({...l, w: textWidth(l.label, 10, 500, FIG_MONO) + 14 + (l.rep ? 4 : 0)}));
+      if (size.more) items.push({label: `+${size.more}`, w: textWidth(`+${size.more}`, 10, 500, FIG_MONO) + 14, more: true});
+      let row = [], rowW = 0;
+      for (const it of items) { if (row.length && rowW + it.w + 14 > n.w - 24) { n.layerRows.push(row); row = []; rowW = 0; } row.push(it); rowW += it.w + 14; }
+      if (row.length) n.layerRows.push(row);
+    }
+    n.layersH = n.layerRows.length ? n.layerRows.length * 26 + 4 : 0;
+    n.h = 46 + (n.sizeLines.length ? n.sizeLines.length * 13 + 4 : 0) + n.docLines.length * 14 + (n.setLines.length ? n.setLines.length * 13 + 6 : 0) + n.layersH + (n.kids.length ? n.kidsH + 18 : 0) + 8;
     // the tools: pills in rows under the box
     n.toolRows = [];
     let row = [], rowW = 0;
@@ -2609,8 +2694,25 @@ function figureSvg(mine, scope, opts, shown, frame = null) {
       g.push(`<rect x="${n.x + n.w - w - 8}" y="${n.y + 7}" width="${w}" height="18" rx="9" fill="${stroke}"/><text x="${n.x + n.w - 8 - w / 2}" y="${n.y + 20}" font-size="11" font-weight="700" text-anchor="middle" fill="#ffffff">${esc(t)}</text>`);
     }
     let y = n.y + 52;
+    n.sizeLines.forEach((line, i) => { g.push(`<text x="${n.x + 12}" y="${y + 1}" font-size="10" font-family="${FIG_MONO}" fill="${i ? "#4b5563" : stroke}"${i ? "" : ' font-weight="700"'}>${esc(line)}</text>`); y += 13; });
+    if (n.sizeLines.length) y += 4;
     for (const line of n.docLines) { g.push(`<text x="${n.x + 12}" y="${y + 2}" font-size="11" fill="#4b5563">${esc(line)}</text>`); y += 14; }
     if (n.setLines.length) { y += 4; for (const line of n.setLines) { g.push(`<text x="${n.x + 12}" y="${y + 2}" font-size="10" font-family="${FIG_MONO}" fill="#374151">${esc(line)}</text>`); y += 13; } }
+    if (n.layerRows.length) {
+      y += 4;
+      for (const row of n.layerRows) {
+        let lx = n.x + 12;
+        row.forEach((it, i) => {
+          if (i) g.push(`<path d="M${lx - 12},${y + 10} L${lx - 3},${y + 10}" stroke="${stroke}" stroke-width="1" marker-end="url(#fig-side)"/>`);
+          if (it.rep) g.push(`<rect x="${lx + 3}" y="${y + 3}" width="${it.w}" height="20" rx="4" fill="#ffffff" stroke="${stroke}" stroke-opacity=".45"/>`);
+          g.push(`<rect x="${lx}" y="${y}" width="${it.w}" height="20" rx="4" fill="#ffffff" stroke="${stroke}" stroke-opacity="${it.more ? ".4" : ".9"}"${it.more ? ' stroke-dasharray="2 2"' : ""}><title>${esc(it.name || "")}</title></rect>` +
+            `<text x="${lx + 7}" y="${y + 14}" font-size="10" font-family="${FIG_MONO}" fill="${ink}">${esc(it.label)}</text>`);
+          if (it.rep) g.push(`<text x="${lx + it.w + 2}" y="${y - 1}" font-size="9" font-weight="700" text-anchor="end" fill="${stroke}">×${esc(it.rep)}</text>`);
+          lx += it.w + 14;
+        });
+        y += 26;
+      }
+    }
     if (n.kids.length) {
       const where = {};
       const totalW = n.kidCols.reduce((t, c) => t + Math.max(...c.map((k) => k.w)), 0) + (n.kidCols.length - 1) * 22;
@@ -2734,10 +2836,39 @@ function download(name, blob) {
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
-function figurePanel(stepName, mine, scope, setScope, source = null) {
+function blockSizes(run, blocks) {
+  // {block: {params, parts}}: the PyTorch module of a block's class, found in the models the
+  // run's steps returned — its parameter count and its layers ("ModuleList ×3", "Linear 64→10").
+  const byClass = {};
+  const walk = (node) => { if (node.class && !(node.class in byClass)) byClass[node.class] = node; (node.children || []).forEach(walk); };
+  for (const step of run?.steps || []) for (const tree of Object.values(step.architecture || {})) walk(tree);
+  const declaredClasses = new Set(Object.values(blocks).map((b) => b.class));
+  const out = {};
+  for (const [name, b] of Object.entries(blocks)) {
+    const node = byClass[b.class];
+    if (!node) continue;
+    const layers = [];
+    for (const c of node.children || []) {
+      if (declaredClasses.has(c.class)) continue;                 // drawn as a block of its own
+      if (!c.params && !(c.children || []).length) continue;      // dropout, activations: no weight
+      // a list of N identical layers is that layer, ×N
+      // (down a chain of single children: TransformerEncoder › ModuleList › 0–5 ×6)
+      let only = null;
+      for (let at = c, k = 0; k < 3 && (at.children || []).length === 1; k++) { at = at.children[0]; if (at.repeat) { only = at; break; } }
+      const cls = only ? short(only.class) : short(c.class);
+      const label = `${cls}${dims((only || c).extra) ? ` ${dims((only || c).extra)}` : ""}`;
+      layers.push({label, rep: only ? only.repeat : c.repeat || null, name: c.name});
+    }
+    out[name] = {params: node.params || 0, layers: layers.slice(0, 8), more: Math.max(0, layers.length - 8)};
+  }
+  return out;
+}
+function figurePanel(stepName, mine, scope, setScope, source = null, run = null) {
   // The figure of the blocks of one step (at the scope opened), its options and its exports.
   mapState.figure ||= {docs: true, types: true, settings: false, example: true, legend: true};
   const opts = mapState.figure;
+  if (opts.sizes === undefined) opts.sizes = true;
+  const sizes = blockSizes(run, mine.blocks || {});
   if (!(mine.flow || []).length) return el("div", {class: "small muted"},
     "These blocks are built in this step but not called: no data goes through them here. The figure is drawn in the step that calls them; their settings are in “versions and settings”.");
   const box = el("div", {class: "figure-box"}, el("span", {class: "tiny faint"}, "drawing…"));
@@ -2749,7 +2880,7 @@ function figurePanel(stepName, mine, scope, setScope, source = null) {
   let current = null;
   const draw = async () => {
     const shown = opts.example ? await figureFields(wanted, known) : {};
-    current = figureSvg(mine, drawn, opts, shown, frame);
+    current = figureSvg(mine, drawn, opts, shown, frame, sizes);
     box.innerHTML = current.svg;
     box.querySelector("svg").style.maxWidth = `${Math.ceil(current.width)}px`;   // fits the page; never larger than drawn
     box.querySelectorAll("[data-scope]").forEach((g) => g.addEventListener("click", () => setScope(g.getAttribute("data-scope"))));
@@ -2774,7 +2905,8 @@ function figurePanel(stepName, mine, scope, setScope, source = null) {
   return el("div", {},
     el("div", {class: "toolbar figure-tools"},
       toggle("docs", "docs", "the doc of each block, under its name"), toggle("types", "types", "the type or shape of what each arrow carries"),
-      toggle("settings", "settings", "the first settings of each block"), toggle("example", "example", "a real input and output, kept with @useml.block(example=True)"),
+      toggle("settings", "settings", "the first settings of each block"),
+      Object.keys(sizes).length ? toggle("sizes", "layers", "the parameters and the layers of each block, from the PyTorch module of its class") : null, toggle("example", "example", "a real input and output, kept with @useml.block(example=True)"),
       toggle("legend", "legend", "the roles and the main path"),
       el("span", {class: "grow"}),
       el("button", {class: "btn small", onclick: () => current && download(`${file}.svg`, svgBlob())}, "SVG"),
@@ -2939,7 +3071,8 @@ function blockPanels(stepName, model, selected, bestRun) {
     crumbs.length ? el("div", {class: "toolbar"}, el("a", {href: "#", onclick: (e) => { e.preventDefault(); mapState.blockScope[scopeKey] = null; renderProjectsView(); }}, stepName),
       crumbs.map((c) => [" › ", el("a", {href: "#", onclick: (e) => { e.preventDefault(); mapState.blockScope[scopeKey] = c; renderProjectsView(); }}, c)])) : null,
     mode === "figure" ? figurePanel(stepName, figureRun ? blocksOf(figureRun, stepName) : mine, scope, (name) => { mapState.blockScope[scopeKey] = name; renderProjectsView(); },
-      figureRun ? `drawn from the latest run, ${shortName(figureRun.experience)}${figureRun.ended ? `, ${ago(Date.now() / 1000 - figureRun.ended)}` : ""}` : null) : [wrap,
+      figureRun ? `drawn from the latest run, ${shortName(figureRun.experience)}${figureRun.ended ? `, ${ago(Date.now() / 1000 - figureRun.ended)}` : ""}` : null,
+      figureRun || selected) : [wrap,
     el("div", {class: "tiny muted", style: {marginTop: "6px"}}, "An arrow carries a value from the block that made it to the argument that took it; → in, ← out, with their types. Colored: a setting or the code differs across runs (hover: values tried); outlined: differs from the best run. The chips v1, v2… pick a version of a block, with the best score of the runs that used it with your other picks (— never run). “code vN”: its source and what changed."),
     open ? codePanel(open, (across[open.block]?.used) || [], best.blocks?.[open.block]?.code) : null])];
 }
