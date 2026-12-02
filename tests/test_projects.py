@@ -931,3 +931,15 @@ def test_a_dict_known_by_its_items_keeps_the_output_name(project):
     arrows = {(f["from"], f["to"], f["label"]) for f in read(exp.open("wide/late").path("train"))["flow"]}
     assert ("network", "judge", "prediction") in arrows
     assert not any(a[1] == "judge" and a[2] in ("hidden", "score") for a in arrows)
+
+
+def test_hidden_arguments_are_kept_with_the_block(project):
+    """`@block(hidden=("mask",))`: the block says which arguments the figure leaves out; the
+    arrow itself is still recorded (the figure decides, the record stays true)."""
+    from useml.exp._blocks import read
+
+    with exp.experience("wide/masked", detach=False) as e:
+        e.step(steps.use_masked_sum, name="train")
+    found = read(exp.open("wide/masked").path("train"))
+    assert found["blocks"]["masked sum"]["hidden"] == ["mask"]
+    assert any(f["to"] == "masked sum" and f["label"] == "mask" for f in found["flow"])

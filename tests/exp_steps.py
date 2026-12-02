@@ -416,3 +416,13 @@ def use_network_late(network):
     for i in range(100):
         prepare_record(i)
     return {"loss": judge(prediction)}
+
+
+@_block("masked sum", hidden=("mask",))
+def masked_sum(values, mask):
+    return float((values * mask).sum())
+
+
+def use_masked_sum():
+    values, mask = np.ones((2, 3)), np.ones((2, 3), dtype=bool)
+    return {"total": masked_sum(values, mask)}

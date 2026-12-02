@@ -1,6 +1,6 @@
 ---
 name: useml
-description: Use when a project uses (or should use) the `useml` Python package — caches and downloads (useml.paths, useml.hub), the cache store (useml.store), dataset drivers (useml.datasets), datasets processed once and loaded by name (useml.data), YAML configs (useml.config), experiences run in the background (useml.exp), `useml init` / `useml check`, or a run that crashed. Read before writing code that calls useml or before diagnosing a useml run.
+description: Use when a project uses (or should use) the `useml` Python package — caches and downloads (useml.paths, useml.hub), the cache store (useml.store), dataset drivers (useml.datasets), datasets processed once and loaded by name (useml.data), YAML configs (useml.config), experiences run in the background (useml.exp), the parts of a method and its paper-style figure (useml.block, useml.figure: blocks, roles, tools, what the data becomes between blocks), `useml init` / `useml check`, or a run that crashed. Read before writing code that calls useml or before diagnosing a useml run.
 ---
 
 # Working with useml
@@ -41,17 +41,7 @@ useml docs exp          # print one guide: quickstart, adopt, paths-and-hub, sto
    declare the shape of the result keys: `useml project scores add
    "report.{benchmark}/{task}.{metric}"` (other `{names}` become settings), then
    `useml project scores check` until what is left holds no score; declare the parts of a
-   method with `@useml.block("name")` on their classes or functions (useml then records
-   their flow, the types of their inputs and outputs, their `__init__` settings as factors,
-   and their code version; give each a one-line docstring or `doc=`, and type hints on the
-   followed methods; for the dashboard's paper figure, add `role="encoder"` (encoder,
-   decoder, fusion, head, tool, memory, router, loss…), `tools=[...]` on a block that calls
-   tools, `repeat="layers"` on a repeated block (`shared=True` if it reuses the same weights),
-   and `example=True` on the block that wraps the model, or `useml.example(input=…,
-   output={"predicted": …, "truth": …})` in the step to show the truth too; make the code
-   that changes the data between blocks (an augmentation, a collate) a block as well, or the
-   figure shows its result as an input (see "The figure" in projects.md); do not
-   decorate every layer, only the parts worth reasoning about); `useml info code <project>
+   method and draw its figure as in "The figure of a method" below; `useml info code <project>
    <block>` (and `--against <hash>`) gives a block's source and what changed (only if the
    user turned on `useml monitor code on`; never turn it on yourself: it sends code to
    their private Hugging Face dataset); declare experiences with `method=` so their runs are grouped,
@@ -64,6 +54,65 @@ useml docs exp          # print one guide: quickstart, adopt, paths-and-hub, sto
    `useml init` (it prints a plan and writes nothing until confirmed; it only adds, never
    overwrites). Do not run `useml init --yes` without the user's agreement.
 2. `import useml` must come before torch / transformers / open_clip in entry points.
+
+## The figure of a method
+
+The dashboard draws each step as a figure for a paper (CVPR, NeurIPS style), from what
+ran: the parts of the method as boxes, the data between them as arrows, what the data
+becomes on the way. It is one of the main things useml is for: do it well. Full guide:
+`useml docs projects`, sections "Blocks", "The figure" and "Between the blocks".
+
+1. **Find the parts.** Read the model and the step. A block is what a paper draws as a
+   box: an encoder, a fusion, a head, a retriever, a loss, a tool an agent calls, the data
+   preparation. Usually 3 to 10 per step, plus the class that holds them (the model).
+   Never each layer (`Linear`, `LayerNorm`): useml lists them inside their block.
+2. **Declare each one** on its class or function:
+   `@useml.block("image encoder", role="encoder", doc="A ViT: the image to 50 tokens.")`.
+   - `role`: encoder, decoder, fusion, head, loss, tool, memory, router, input…
+     (it gives the colour and the tag).
+   - `doc`: one sentence, from the code or the user; never invent what it does.
+   - `outputs="embedding"` names what it returns (a tuple of names for a tuple).
+   - Type hints on the followed methods (`forward`, or the public methods).
+   - Repeated layers: `repeat="layers"` (the setting holding the count), plus `shared=True`
+     when the same weights are applied again.
+   - An agent's tools: `tools={"search": "finds documents"}` on the block that calls them,
+     or `@useml.block("search", role="tool")` on each tool function it calls.
+   - Real data at the ends: `example=True` on the block that wraps the model; for the
+     truth next to the prediction, `useml.example(input=…, output={"predicted": …,
+     "truth": …})` in the step.
+3. **Draw what happens between the blocks** with `useml.figure`. Each function returns
+   the same value as the plain code:
+
+   ```python
+   # Example 1: one code, three uses
+   z = self.encoder(image)
+   pose, shape = useml.figure.split(z[:, 0], [64, 64], names=("pose", "shape"))
+   summary = useml.figure.pool(z, "mean", dim=1)
+   return {"pose": self.pose(pose), "shape": self.shape(shape), "class": self.classifier(summary)}
+
+   # Example 2: region A to model 1, region B to model 2
+   a, b = useml.figure.regions(image, A=(0.25, 0, 0.75, 0.4), B=(0, 0.6, 1, 1))
+   code = useml.figure.concat({"A": self.model1(a), "B": self.model2(b)})
+   ```
+
+   Also `useml.figure.op("cosine", {"query": q, "document": d}, score)` for any other
+   step. With PyTorch, useml already sees slices, split/chunk, cat/stack, mean/max over a
+   dim, and `+`, `*`, matmul between two blocks' outputs. Use these functions when the
+   figure should name them (`pose` / `shape`), for numpy code, and always for image
+   regions.
+4. **Keep it readable.**
+   - A value given to 3 blocks or more (a mask) is named once under the figure, on its own.
+   - `hidden=("mask",)` on a block leaves one argument out of its arrows.
+   - Arguments that configure a call (a generator, a device, a number) are not drawn.
+   - Code outside PyTorch that changes the data between blocks (a numpy collate, a PIL
+     augmentation): make it a small block, or the figure shows its result as an input.
+   - `figure=False` on a helper block keeps it out of the figure.
+5. **Check it.** Run a short experience, then read the flow as text with `useml info
+   project <p> -m <method>`. Look at the figure itself with `useml monitor view`. Look for:
+   - an input that should come from another block (the code between them is not seen:
+     make it a block, or use `useml.figure`);
+   - an arrow named `x` or `out` (add `outputs=` or `names=`);
+   - a block without `doc`.
 
 ## Rules that prevent the common mistakes
 

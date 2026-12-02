@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hmac
 import secrets
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -25,6 +26,9 @@ from pathlib import Path
 #: What the page may ask for: reads, and "ask every machine for everything now".
 ALLOWED = {"GET": ("/api/",), "POST": ("/api/refresh",)}
 COOKIE = "useml_view"
+#: One request to the Space at a time: useml's network guard allows one thread with open
+#: connections (the download policy), and the page asks several things at once.
+_UPSTREAM = threading.Lock()
 
 
 def _handler(*, remote: str, hf_token: str, key: str, page: Path):
@@ -78,15 +82,19 @@ def _handler(*, remote: str, hf_token: str, key: str, page: Path):
             request = urllib.request.Request(target, data=body, method=method, headers={
                 "Authorization": f"Bearer {hf_token}", "User-Agent": "useml-view",
                 **({"Content-Type": "application/json"} if body is not None else {})})
-            try:
-                with urllib.request.urlopen(request, timeout=90) as response:
-                    return self._send(response.status, response.read(),
-                                      response.headers.get("Content-Type", "application/json"))
-            except urllib.error.HTTPError as error:
-                return self._send(error.code, error.read() or b"{}",
-                                  error.headers.get("Content-Type", "application/json"))
-            except (urllib.error.URLError, TimeoutError, OSError) as error:
-                return self._send(502, f'{{"detail":"the dashboard did not answer: {error}"}}'.encode())
+            with _UPSTREAM:
+                try:
+                    with urllib.request.urlopen(request, timeout=90) as response:
+                        status, data = response.status, response.read()
+                        kind = response.headers.get("Content-Type", "application/json")
+                except urllib.error.HTTPError as error:
+                    with error:
+                        status, data = error.code, error.read() or b"{}"
+                        kind = error.headers.get("Content-Type", "application/json")
+                except Exception as error:                 # noqa: BLE001 — always answer the page
+                    detail = str(error).replace('"', "'")[:300]
+                    status, data, kind = 502, f'{{"detail":"the dashboard did not answer: {detail}"}}'.encode(), "application/json"
+            return self._send(status, data, kind)
 
         def do_GET(self) -> None:
             self._route("GET")

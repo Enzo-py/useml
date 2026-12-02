@@ -64,7 +64,10 @@ ends. A few options of `block` make it say more; none is needed:
   `(inputs: dict, output) -> {"input": {...}, "output": {...}}` that says what to show (decode
   token ids to words, draw a graph as {"nodes": [...], "edges": [(0, 1, "label")]}).
   A preview is data: it leaves the machine only with the share group "examples";
-- `figure=False`: leave the block out of the figure (a helper).
+- `figure=False`: leave the block out of the figure (a helper);
+- `hidden=("mask",)`: arguments of the block not drawn as arrows (they are named once, in
+  a note under the figure). Without it, a value given to three blocks or more is already
+  summed up that way, and drawn only into a block that takes nothing else.
 
 From a step, `useml.example(input=..., output=...)` shows what the block arguments do not
 hold: the prediction next to the truth, say. It wins over the blocks' examples at the
@@ -97,6 +100,9 @@ MAX_EXAMPLES = 8              # blocks whose example is kept, per step
 MAX_TOOLS = 24
 ROLES = ("input", "encoder", "decoder", "fusion", "head", "tool", "memory", "router", "loss", "module")
 SCALARS = (bool, int, float, str, type(None))
+#: The name of what an operation gives, when the code does not name it.
+OP_OUTPUTS = {"pool": "pooled", "concat": "joined", "stack": "stacked", "add": "sum",
+              "sub": "difference", "mul": "product", "matmul": "product"}
 
 _local = threading.local()
 _classes: dict = {}           # class or function -> {"name", "class", "code", "source", ...}
@@ -105,7 +111,7 @@ _classes: dict = {}           # class or function -> {"name", "class", "code", "
 # ── declaring ─────────────────────────────────────────────────────────────────
 
 def block(name=None, *, doc=None, outputs=None, methods=None, role=None, tools=None,
-          repeat=None, shared=False, example=None, figure=True):
+          repeat=None, shared=False, example=None, figure=True, hidden=()):
     """Declare a class or a function as a block of the method.
 
         @block                       # named after the class
@@ -124,9 +130,10 @@ def block(name=None, *, doc=None, outputs=None, methods=None, role=None, tools=N
     word is accepted), `tools` (names, or {name: doc}), `repeat` (a count, or the name of a
     setting), `example` (True, or a function `(inputs, output) -> {"input", "output"}`),
     `shared=True` when the repeats use the same weights (a loop), `figure=False` to leave
-    it out."""
+    it out, `hidden=("mask",)`: arguments not drawn as arrows into it (named in a note)."""
     figure_options = {"role": role, "tools": tools, "repeat": repeat, "shared": bool(shared),
-                      "example": example, "figure": figure}
+                      "example": example, "figure": figure,
+                      "hidden": [hidden] if isinstance(hidden, str) else list(hidden or ())}
     if callable(name) and not isinstance(name, str):          # bare @block
         return _declare(name, None, doc, outputs, methods, figure_options)
     return lambda target: _declare(target, name, doc, outputs, methods, figure_options)
@@ -155,7 +162,8 @@ def _declare(target, name, doc, outputs, methods, figure_options=None):
                         "repeat": options.get("repeat"),
                         "shared": options.get("shared") or None,
                         "example": options.get("example"),
-                        "figure": options.get("figure", True) is not False}
+                        "figure": options.get("figure", True) is not False,
+                        "hidden": [str(h)[:60] for h in options.get("hidden") or []][:16]}
     if inspect.isclass(target):
         _wrap_init(target)
         for method in _methods_of(target, methods):
@@ -368,7 +376,7 @@ def _follow(function, method: str, kind):
             parent = state.nodes.get(id(state.stack[-1])) if state.stack else None
             node["inside"] = parent["name"] if parent else None
         tracing = state.traced < TRACED_CALLS
-        if not tracing and state.values:
+        if not tracing and (state.values or state.watch is not None):
             state.stop_tracing()                                   # release what was followed
         if tracing:
             state.traced += 1
@@ -414,6 +422,9 @@ class _Recording:
         self.recent = collections.OrderedDict()   # containers held for a short while
         self.examples: dict = {}      # hash -> preview of a block's example input or output
         self.step_example: dict | None = None   # useml.example(...) called by the step
+        self.op_keys: dict = {}       # (inside, kind, call site) -> key of an operation's node
+        self.manual = 0               # > 0 inside useml.figure.*: the watch does not record twice
+        self.watch = None             # the PyTorch mode that sees operations (useml.figure)
 
     def node(self, key) -> dict:
         found = self.nodes.get(id(key))
@@ -431,6 +442,7 @@ class _Recording:
                 "doc": entry.get("doc", ""), "inputs": {}, "outputs": {},
                 **{k: entry[k] for k in ("role", "tools") if entry.get(k)},
                 **({"figure": False} if entry.get("figure") is False else {}),
+                **({"hidden": list(entry["hidden"])} if entry.get("hidden") else {}),
                 "settings": dict((info or {}).get("settings", {})), "calls": 0,
                 "built": False, "inside": None, "_target": target, "_placed": False,
                 "_function": info is None}
@@ -484,29 +496,72 @@ class _Recording:
                     node["settings"].setdefault(label, value)    # a function's settings: its plain arguments
                 continue                                  # a setting of the call, not data
             hint = _hint(params[label].annotation) if label in params else None
-            typed = _typed(value, hint)
-            if len(node["inputs"]) < 16:
-                node["inputs"].setdefault(label, typed)
-            source = self._source(value)
-            # A list (or dict) of values made by a block, given at once: `collate([prep(x)
-            # for x in batch])`. Its items are followed: an arrow from the block that made them.
-            sources = [source] if source is not None else self._sources_in(value)
-            # A dict known by its items (dicts are held a short while only) is the whole
-            # output of the block that made them: named after that output, not after the
-            # key of its first item (`prediction`, not `hidden`).
-            by_items = source is None and isinstance(value, dict)
-            for source in sources:
-                self.taken.add((source[0], source[3]))
-                if source[0] != node["name"]:
-                    arrow = (self._output_name(source[0], source[3]) or label) if by_items \
-                        else (source[1] or label)
-                    edge = (source[0], node["name"], arrow, node["inside"])
-                    self.edges[edge] = self.edges.get(edge, 0) + 1
-                    self.types.setdefault(edge, typed)
-            if not sources:
-                key = (f"input:{label}", node["name"], label, node["inside"])
-                self.edges[key] = self.edges.get(key, 0) + 1
-                self.types.setdefault(key, typed)
+            self.take(node, label, value, _typed(value, hint))
+
+    def take(self, node, label: str, value, typed: dict) -> bool:
+        """`node` received `value` as `label`: an arrow from the block (or operation) that
+        made it, else from an input of the step. True when a maker was found."""
+        if len(node["inputs"]) < 16:
+            node["inputs"].setdefault(label, typed)
+        source = self._source(value)
+        # A list (or dict) of values made by a block, given at once: `collate([prep(x)
+        # for x in batch])`. Its items are followed: an arrow from the block that made them.
+        sources = [source] if source is not None else self._sources_in(value)
+        # A dict known by its items (dicts are held a short while only) is the whole
+        # output of the block that made them: named after that output, not after the
+        # key of its first item (`prediction`, not `hidden`).
+        by_items = source is None and isinstance(value, dict)
+        for source in sources:
+            self.taken.add((source[0], source[3]))
+            if source[0] != node["name"]:
+                arrow = (self._output_name(source[0], source[3]) or label) if by_items \
+                    else (source[1] or label)
+                edge = (source[0], node["name"], arrow, node["inside"])
+                self.edges[edge] = self.edges.get(edge, 0) + 1
+                self.types.setdefault(edge, typed)
+        if not sources:
+            key = (f"input:{label}", node["name"], label, node["inside"])
+            self.edges[key] = self.edges.get(key, 0) + 1
+            self.types.setdefault(key, typed)
+        return bool(sources)
+
+    # ── operations between blocks (useml.figure) ──
+    def op(self, kind: str, *, name=None, site=None, params=None, doc="", manual=False, detail=None) -> dict:
+        """The node of an operation (split, pool, concat, …) at this place of the code, inside
+        the block running now: the same one at every iteration."""
+        inside_node = self.nodes.get(id(self.stack[-1])) if self.stack else None
+        inside = inside_node["name"] if inside_node else None
+        key_id = (inside, kind, name, site, detail)     # detail: two slices on one line differ
+        key = self.op_keys.get(key_id)
+        if key is not None and id(key) in self.nodes:
+            return self.nodes[id(key)]
+        key = object()
+        label = str(name or kind)[:60]
+        count = self.names.get(label, 0) + 1
+        self.names[label] = count
+        node = {"name": label if count == 1 else f"{label} #{count}", "class": f"op.{kind}",
+                "code": None, "doc": str(doc or "")[:MAX_DOC], "op": kind, "role": "op",
+                "params": params or {}, "inputs": {}, "outputs": {}, "settings": {}, "calls": 0,
+                "built": False, "inside": inside, "_target": None, "_placed": True,
+                "_function": False, "_manual": manual, **({"site": site} if site else {})}
+        if len(self.nodes) < MAX_BLOCKS:
+            self.op_keys[key_id] = key
+            self.nodes[id(key)] = node
+            self.keys[id(key)] = key
+        return node
+
+    def op_made(self, node, outputs: list) -> None:
+        """What an operation gave: [(name or None, value)], followed like a block's output."""
+        made = node.setdefault("_made", {})
+        for index, (label, value) in enumerate(outputs):
+            # what the arrow out of it says when nothing names it (a slice, a part of a split:
+            # the argument that receives it says it better)
+            label = label or OP_OUTPUTS.get(node["op"])
+            method = f"{node['op']}[{index}]" if len(outputs) > 1 else node["op"]
+            made[method] = label or (f"part {index + 1}" if len(outputs) > 1 else "out")
+            if len(node["outputs"]) < 16:
+                node["outputs"].setdefault(made[method], _typed(value, None))
+            self._hold(value, node, label, method)
 
     def _output_name(self, name: str, method: str):
         """What the block `name` calls the value its `method` returned ("out" by default)."""
@@ -575,6 +630,13 @@ class _Recording:
         if len(node["outputs"]) < 16:
             node["outputs"].setdefault(made[method], _typed(result, hint))
         self._gathered(node, result, made[method], method)
+        source = self._source(result) if not isinstance(result, SCALARS) else None
+        if source is not None and source[0] != node["name"] and \
+                any(n["name"] == source[0] and n.get("op") and n["inside"] == node["name"] for n in self.nodes.values()):
+            self.taken.add((source[0], source[3]))         # an operation inside made what it returns
+            edge = (source[0], f"output:{made[method]}", made[method], node["name"])
+            self.edges[edge] = self.edges.get(edge, 0) + 1
+            self.types.setdefault(edge, _typed(result, None))
         self._hold(result, node, label, method)
         if isinstance(result, tuple) and len(result) <= 8:        # its items are followed too
             for index, item in enumerate(result):
@@ -584,7 +646,9 @@ class _Recording:
         if isinstance(value, (bool, int, float, type(None))):
             return                          # a number is not followed: it is an output
         if len(self.values) >= MAX_TRACKED:
-            return
+            self._forget_gone()
+            if len(self.values) >= MAX_TRACKED:
+                return
         try:
             ref = weakref.ref(value)
         except TypeError:
@@ -598,11 +662,60 @@ class _Recording:
                     self.values.pop(old_id, None)
         self.values[id(value)] = (node["name"], label, ref, method)
 
+    def _forget_gone(self) -> None:
+        """Drop the followed values that no longer exist (their weak reference is dead)."""
+        for key, held in list(self.values.items()):
+            ref = held[2]
+            if isinstance(ref, weakref.ref) and ref() is None:
+                del self.values[key]
+
     def stop_tracing(self) -> None:
         self.values.clear()
         self.recent.clear()
+        from ._figure import unwatch
+
+        unwatch(self)
+
+    def _prune_ops(self) -> None:
+        """Keep the operations that are glue: between blocks (in the step, or inside a block
+        that holds other blocks) and whose result reaches a block, another kept operation,
+        or the output of the block around them. Written with useml.figure: always kept."""
+        holders = {n["inside"] for n in self.nodes.values() if not n.get("op") and n["inside"]}
+        ops = {id_: n for id_, n in self.nodes.items() if n.get("op")}
+        drop = {n["name"] for n in ops.values()
+                if not n["_manual"] and n["inside"] is not None and n["inside"] not in holders}
+        while True:
+            used = {a for (a, b, _l, _i) in self.edges if b not in drop}
+            more = {n["name"] for n in ops.values() if not n["_manual"] and n["name"] not in drop
+                    and n["name"] not in used}
+            if not more:
+                break
+            drop |= more
+        for id_, n in list(ops.items()):
+            if n["name"] in drop:
+                del self.nodes[id_]
+        for edge in list(self.edges):
+            if edge[0] in drop or edge[1] in drop:
+                self.edges.pop(edge)
+                self.types.pop(edge, None)
+        # numbered again among the ones kept: "mean pool", not "mean pool #3"
+        renamed, count = {}, {}
+        for n in self.nodes.values():
+            if not n.get("op"):
+                continue
+            base = n["name"].rsplit(" #", 1)[0] if " #" in n["name"] else n["name"]
+            count[base] = count.get(base, 0) + 1
+            name = base if count[base] == 1 else f"{base} #{count[base]}"
+            if name != n["name"]:
+                renamed[n["name"]] = name
+                n["name"] = name
+        if renamed:
+            self.edges = {(renamed.get(a, a), renamed.get(b, b), l, i): c for (a, b, l, i), c in self.edges.items()}
+            self.types = {(renamed.get(a, a), renamed.get(b, b), l, i): t for (a, b, l, i), t in self.types.items()}
+            self.taken = {(renamed.get(a, a), m) for (a, m) in self.taken}
 
     def result(self) -> dict:
+        self._prune_ops()
         nodes = list(self.nodes.values())
         # A block built but never called sits inside the block it was given to.
         for node in nodes:
@@ -619,6 +732,8 @@ class _Recording:
         for node in nodes:
             # what a block made that no block took: an output (of the step, or of its parent)
             for method, label in sorted(node.get("_made", {}).items()):
+                if node.get("op") and not node["_manual"]:
+                    continue                    # a part of an operation that no one used: glue, no output
                 if (node["name"], method) in self.taken or (node["name"], method.split("[")[0]) in self.taken:
                     continue
                 flow.append({"from": node["name"], "to": f"output:{label}", "label": label,
@@ -725,9 +840,19 @@ class recording:
     def __enter__(self):
         self.state = _Recording()
         _local.recording = self.state
+        try:
+            from ._figure import watch
+
+            watch(self.state)                 # the PyTorch operations between blocks
+        except Exception:                                          # noqa: BLE001
+            pass
         return self.state
 
     def __exit__(self, *exc):
+        if self.state is not None:
+            from ._figure import unwatch
+
+            unwatch(self.state)
         _local.recording = None
         if self.folder is not None and self.state is not None:
             try:

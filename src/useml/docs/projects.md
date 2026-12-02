@@ -79,7 +79,10 @@ benchmark table: one row per model at its best run (the best average of the main
 over the benchmarks), a column per benchmark and metric, the best in bold and the second
 underlined, how many benchmarks each model covers, and LaTeX or Markdown export. Runs that
 are not comparable are listed apart, with the reason: an argument changed, another
-definition of the protocol (it was edited since), or another version of its code. The
+definition of the protocol (it was edited since), or another version of its code. Under
+the models, in italics, the **oracle baseline**: on each column, the best score of the
+reference methods (status "reference" or "baseline") among their comparable runs, the
+level to reach or to beat; it is dark where no other model beats it. The
 same table as text: `useml info protocol <project> standard` (and the `useml_protocol`
 MCP tool).
 
@@ -269,6 +272,13 @@ to declare.
 word, a list of numbers (`rng`, `device`, `mode`, `sizes`). "all inputs" shows them. A text
 the model reads comes as a list of words, and is drawn.
 
+**What many blocks receive is named once.** A value given to three blocks or more, like a
+mask that says which items are real and which only fill the batch, is not drawn as one
+grey arrow per block. A note under the figure names it: "mask (bool) is given to encoder,
+decoder and head." The arrow stays drawn into a block that takes nothing else: that block
+processes it. "all inputs" draws every arrow. `@block(hidden=("mask",))` leaves an
+argument out of one block's arrows, whatever the count; it goes in the note too.
+
 Nothing is needed for a first figure. Five options of `block` make it say more:
 
 ```python
@@ -325,6 +335,8 @@ class Reader(nn.Module):
   keep an example.
 - `figure=False`: the block is left out of the figure (a small helper), but is still
   recorded.
+- `hidden=("mask",)`: these arguments of the block are not drawn as arrows into it; a
+  note under the figure names them. The arrows are still recorded.
 
 **An example from the step.** A block's arguments do not always hold what is worth
 showing: the true answer, for instance, is often not an argument of the model. Call
@@ -354,9 +366,12 @@ object a block returned is the one another block receives. Three cases are follo
 - a value taken out of that dict later (`prediction["score"]`) comes from the block that
   returned the dict.
 
-A value changed by code that is not a block (`np.stack`, `torch.as_tensor`, an
-augmentation) is a new object: useml cannot know where it came from, and the figure shows
-it as an input. Make that code a block, a small function is enough:
+With PyTorch, the operations made on a block's output are followed too (see "Between the
+blocks" below): `relu`, `.float()`, `reshape` let the arrow through, and a slice, a split,
+a pool, a concat or a sum of two blocks' outputs are drawn. Code outside PyTorch
+(`np.stack`, `torch.as_tensor` of a list, an augmentation in numpy or PIL) makes a new
+object: useml cannot know where it came from, and the figure shows it as an input. Make
+that code a block, a small function is enough:
 
 ```python
 @block("augment", role="input", doc="Flips and crops each picture.")
@@ -370,6 +385,108 @@ def collate(pictures):
 A `DataLoader` with workers (`num_workers > 0`) runs them in other processes: useml does
 not see those calls. Call them in the step, or use `num_workers=0` for the run that draws
 the figure.
+
+### Between the blocks: what the data becomes
+
+A figure in a paper does not only draw the parts of a model. It shows what the data
+becomes on the way: an image cut into regions, a tensor `Z` split in two, the first half
+used for one thing and the second for another, `Z` averaged into one vector. Those steps
+are not blocks: they are a line of code between two blocks. useml draws them, from the
+code, in two ways.
+
+**Written in the code: `useml.figure`.** Each function computes the usual result (the same
+value as the plain code) and names the operation for the figure:
+
+| function | does | drawn as |
+|---|---|---|
+| `useml.figure.split(z, [64, 64], names=("pose", "shape"))` | `torch.split` along `dim` (-1 by default) | the slab of `z`, cut into coloured parts; each arrow out has the colour of its part |
+| `useml.figure.pool(z, "mean", dim=1)` | mean, max, sum, min, or the first / last item (a [CLS] token) | a slab flattened into a thin one |
+| `useml.figure.concat({"image": a, "text": b})` | `torch.cat` along `dim` (`stack=True`: `torch.stack`) | coloured slabs glued; each arrow in has the colour of its part |
+| `useml.figure.regions(image, left=(0, 0, 112, 224), right=(112, 0, 224, 224))` | crops these boxes (pixels, or fractions between 0 and 1) | the real image with the boxes framed, one colour per region |
+| `useml.figure.op("cosine", {"query": q, "document": d}, (q * d).sum(-1))` | nothing: names an operation already done | a small labelled pill |
+
+They take a PyTorch tensor or a numpy array (`regions` also a PIL image). `name=` gives
+the operation a title in the figure. `regions` keeps the image as an example (like
+`example=True` on a block): it leaves the machine only with the share group "examples".
+
+**Seen without writing anything (PyTorch).** While a step traces its first block calls,
+useml watches the PyTorch operations made on what a block returned. It draws the glue: a
+slice (`z[:, :64]`, drawn with the part taken coloured), a `split` or `chunk`, a `cat` or
+`stack`, a mean or a max over a dimension (a pool), `a + b` or `a * b` between two blocks'
+outputs (a residual ⊕, a gate ⊗), a `matmul` or `einsum` between two of them, and any
+function of two blocks' outputs (`cosine_similarity`). It keeps an operation only when its
+result reaches another block, or the output of the block around it. Two kinds are left
+out: what happens inside a block that holds no other block (its own computation), and
+what reaches no block (a loss, a metric). `relu`, `reshape`, `.float()` and the like are
+see-through: the arrow keeps going.
+
+The watch stops with the tracing (the first 400 block calls of a step); after that,
+PyTorch runs as without useml. On a small model trained 1 500 times, the whole step took 3%
+longer, all of it in the first iterations. `USEML_FIGURE_WATCH=0` turns the watch off
+(the written functions still work). Name what the watch sees with `useml.figure` when the
+figure should say more than `slice [:, :64]`.
+
+An operation is drawn, never versioned: it has no settings and no code hash. It makes no
+factor and no new version of the method. The tab "versions and settings" looks through it:
+`encoder → split → head` is listed as `encoder → head`. As text, `useml info project <p> -m
+<method>` writes it in words: `split 64|64 on dim -1`, `mean over dim 1`.
+
+**Example 1: one code, three uses.** An image is encoded into `z`; the first half of `z`
+predicts the pose, the second half the shape, and the mean of `z` over its tokens feeds a
+classifier.
+
+```python
+import useml
+from useml import block
+
+@block("image encoder", role="encoder", doc="A ViT: the image to 50 tokens of 128 numbers.")
+class ImageEncoder(nn.Module): ...
+
+@block("pose head", role="head", doc="The pose: 6 numbers.")
+class PoseHead(nn.Module): ...
+
+@block("shape head", role="head", doc="The shape: 10 classes.")
+class ShapeHead(nn.Module): ...
+
+@block("classifier", role="head", doc="The object class, from the whole image.")
+class Classifier(nn.Module): ...
+
+@block("model", example=True, doc="One image encoder read three ways.")
+class Model(nn.Module):
+    def forward(self, image):
+        z = self.encoder(image)                                     # 8×50×128
+        pose, shape = useml.figure.split(z[:, 0], [64, 64], names=("pose", "shape"))
+        summary = useml.figure.pool(z, "mean", dim=1)               # 8×128
+        return {"pose": self.pose(pose), "shape": self.shape(shape),
+                "class": self.classifier(summary)}
+```
+
+The figure: the image → `image encoder` → `z`, drawn as a slab; a slice `[:, 0]` (seen by
+the watch), then a slab cut in two colours, `pose` to `pose head`, `shape` to `shape head`;
+and the slab of `z` flattened by the mean, to `classifier`.
+
+**Example 2: two regions, two models.** Only two regions of the image matter: region A
+goes through one model, region B through another, and their codes are glued.
+
+```python
+@block("model 1", role="encoder", doc="A CNN for the face.")
+class FaceEncoder(nn.Module): ...
+
+@block("model 2", role="encoder", doc="A CNN for the hands.")
+class HandEncoder(nn.Module): ...
+
+@block("fusion", role="fusion", doc="An MLP over both codes.")
+class Fusion(nn.Module): ...
+
+def forward(self, image):                                           # in a block "model"
+    a, b = useml.figure.regions(image, A=(0.25, 0.0, 0.75, 0.4), B=(0.0, 0.6, 1.0, 1.0))
+    code = useml.figure.concat({"A": self.model1(a), "B": self.model2(b)})
+    return self.fusion(code)
+```
+
+The figure: the real image with region A and region B framed in two colours; A's arrow
+goes to `model 1`, B's to `model 2`, in their colours; the two codes glued in one slab;
+then `fusion`. The rest of the image is not drawn as used: only the boxes are.
 
 **Which run is drawn.** The figure shows the latest run of the method (or the best run of
 the versions picked, in the tab "versions and settings"). The options of `block` are part

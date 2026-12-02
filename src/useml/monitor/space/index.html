@@ -39,6 +39,10 @@
   header { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 85%, transparent);
            backdrop-filter: saturate(1.4) blur(10px); -webkit-backdrop-filter: saturate(1.4) blur(10px);
            border-bottom: 1px solid var(--line); }
+  body.waiting, body.waiting * { cursor: progress !important; }
+  body.waiting header::after { content: ""; position: absolute; left: 0; bottom: -1px; height: 2px; width: 30%;
+           background: var(--accent); animation: waiting 1.1s ease-in-out infinite; }
+  @keyframes waiting { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
   .bar-inner { max-width: 1280px; margin: 0 auto; padding: 10px 16px; display: flex; gap: 12px; align-items: center; }
   .brand { display: flex; align-items: center; gap: 8px; font-weight: 650; font-size: 16px; letter-spacing: -.01em; }
   .brand .logo { width: 24px; height: 24px; border-radius: 7px; background: var(--accent); display: grid; place-items: center; }
@@ -741,10 +745,27 @@ function latestMetrics(experience) {
 }
 
 // ── talking to the dashboard ────────────────────────────────────────────────
+// Opened in the huggingface.co frame, a private Space gets a signed key in its address
+// (`__sign`); the Space also keeps it in a cookie, but a browser that blocks third-party
+// cookies drops it, and every request would then be refused. The key goes with each request.
+const SIGN = new URLSearchParams(location.search).get("__sign");
+function signed(path) {
+  return SIGN ? `${path}${path.includes("?") ? "&" : "?"}__sign=${encodeURIComponent(SIGN)}` : path;
+}
+// Feedback for a click that waits for data: a bar under the header and a busy cursor while
+// the answer is on its way (requests made right after a click or a key only, not the
+// refreshes in the background).
+let waiting = 0, waitTimer = null;
 async function call(path, options = {}) {
-  const response = await fetch(path, {credentials: "same-origin", cache: "no-store", ...options});
-  if (!response.ok) throw new Error(`${response.status} ${response.statusText || ""}`.trim());
-  return response.json();
+  const asked = Date.now() - pressedAt < 1500;
+  if (asked && ++waiting === 1) waitTimer = setTimeout(() => document.body.classList.add("waiting"), 150);
+  try {
+    const response = await fetch(signed(path), {credentials: "same-origin", cache: "no-store", ...options});
+    if (!response.ok) throw new Error(`${response.status} ${response.statusText || ""}`.trim());
+    return await response.json();
+  } finally {
+    if (asked && --waiting === 0) { clearTimeout(waitTimer); document.body.classList.remove("waiting"); }
+  }
 }
 function post(path, body) {
   return call(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
@@ -756,13 +777,27 @@ async function tick(full) {
     state = await post("api/refresh?light=1", {full});
     lastOk = Date.now(); lastError = null;
     if (full) { details = {}; setups = {}; }
-    render();
-    if (route) loadRoute(full);
-    if (view.kind !== "live" && (full || Date.now() - projectsLoaded > 60000)) loadProjectsView();
-    else if (view.kind !== "live" && !document.activeElement?.closest?.("#projectsView select, #projectsView input")) renderProjectsView();
+    if (full || quiet()) redrawAfterRefresh(full); else redrawLater = true;
   } catch (error) { lastError = error.message; }
   busy = false; $("refresh").disabled = false; renderLive(); schedule();
 }
+function redrawAfterRefresh(full) {
+  render();
+  if (route) loadRoute(full);
+  if (view.kind !== "live" && (full || Date.now() - projectsLoaded > 60000)) loadProjectsView();
+  else if (view.kind !== "live" && !document.activeElement?.closest?.("#projectsView select, #projectsView input")) renderProjectsView();
+}
+// A click is lost when the page is redrawn between the press and the release: the element
+// pressed is gone. The redraw of a refresh waits while a button is down, and a moment after.
+let pressing = false, pressedAt = 0, redrawLater = false;
+const quiet = () => !pressing && Date.now() - pressedAt > 600;
+addEventListener("pointerdown", () => { pressing = true; pressedAt = Date.now(); }, true);
+addEventListener("keydown", () => { pressedAt = Date.now(); }, true);
+addEventListener("pointerup", () => {
+  pressing = false; pressedAt = Date.now();
+  setTimeout(() => { if (redrawLater && quiet()) { redrawLater = false; redrawAfterRefresh(false); } }, 700);
+}, true);
+addEventListener("pointercancel", () => { pressing = false; }, true);
 function schedule() {
   clearTimeout(timer);
   if (interval > 0 && !document.hidden) timer = setTimeout(() => tick(false), interval * 1000);
@@ -2018,17 +2053,45 @@ function protocolTable(project, runs, name, declared) {
       cols.map((c) => { const v = values(row)[c.id], rank = typeof v === "number" ? ranks[c.id].indexOf(v) : -1;
         return el("td", {class: `num${rank === 0 ? " first" : rank === 1 ? " second" : ""}`}, typeof v === "number" ? number(v) : "–"); }));
   })));
+  // The oracle baseline: on each column, the best score of the reference methods (status
+  // "reference" or "baseline"), from any of their comparable runs: what the project aims
+  // to reach or to beat. Dark where it beats the best of the other models.
+  const isReference = (m) => /reference|baseline/i.test(String(project.methods?.[m]?.status || ""));
+  const oracle = {method: "baselines", label: "oracle baseline", best: {}, from: {}};
+  for (const u of comparable.filter((u) => isReference(u.run.method))) {
+    const vals = scoresOf(u), all = {...vals, [`__avg|${main}`]: avg(vals)};
+    for (const c of cols) {
+      const v = all[c.id];
+      if (typeof v !== "number") continue;
+      if (oracle.best[c.id] === undefined || (lowerIsBetter(c.metric) ? v < oracle.best[c.id] : v > oracle.best[c.id])) { oracle.best[c.id] = v; oracle.from[c.id] = u.run; }
+    }
+  }
+  const others = rows.filter((r) => !isReference(r.run.method));
+  const oracles = Object.keys(oracle.best).length ? [oracle] : [];
+  const oracleBody = oracles.length ? el("tbody", {class: "oracle"}, el("tr", {},
+    el("td", {class: "run-col", title: "the best score of each column among the runs of the reference methods, whichever run it is"}, "oracle baseline",
+      el("div", {class: "sub"}, `best of ${[...new Set(comparable.filter((u) => isReference(u.run.method)).map((u) => u.run.method))].join(", ")}, per column`)),
+    el("td", {}),
+    cols.map((c) => {
+      const v = oracle.best[c.id];
+      const ours = others.map((r) => values(r)[c.id]).filter((x) => typeof x === "number").sort((a, b) => lowerIsBetter(c.metric) ? a - b : b - a)[0];
+      const beats = typeof v === "number" && typeof ours === "number" && (lowerIsBetter(c.metric) ? v < ours : v > ours);
+      const run = oracle.from[c.id];
+      return el("td", {class: `num${beats ? " beats" : ""}`, title: run ? run.experience : "", style: run ? {cursor: "pointer"} : null,
+        onclick: run ? () => go(`#/run/${encodeURIComponent(project.name)}/${run.id}`) : null}, typeof v === "number" ? number(v) : "–");
+    }))) : null;
   const exportText = (format) => paperExport(format, {vary: [], cols, blocks: methods.map((m) => byMethod[m]).map((rs) => rs.map((r) => ({...r.run, _protocolValues: values(r)}))),
-    values: (run) => run._protocolValues, ranks});
+    values: (run) => run._protocolValues, ranks, oracles});
   const copy = (format) => async (event) => {
     try { await navigator.clipboard.writeText(exportText(format)); event.target.textContent = "copied"; } catch (error) { /* no clipboard */ }
     setTimeout(() => { event.target.textContent = format === "latex" ? "Copy LaTeX" : "Copy Markdown"; }, 1500);
   };
   return el("div", {class: "stack"},
-    el("div", {class: "card table-wrap map paper-wrap"}, el("table", {class: "paper"}, el("thead", {}, head1, head2), ...bodies)),
+    el("div", {class: "card table-wrap map paper-wrap"}, el("table", {class: "paper"}, el("thead", {}, head1, head2), ...bodies, oracleBody)),
     el("div", {class: "map-notes small muted"},
       el("div", {}, `${rows.length} models · ${benches.length} benchmarks · average of ${main || "—"} over the benchmarks a model covers. `,
-        el("b", {}, "Bold"), ": best, ", el("u", {}, "underlined"), ": second; coverage in orange when a model misses benchmarks."),
+        el("b", {}, "Bold"), ": best, ", el("u", {}, "underlined"), ": second; coverage in orange when a model misses benchmarks.",
+        oracles.length ? " In italics, under the table: the oracle baseline, the best score of the reference methods on each column; dark when no other model beats it." : ""),
       el("div", {class: "actions"}, el("button", {class: "btn small", onclick: copy("latex")}, "Copy LaTeX"), el("button", {class: "btn small", onclick: copy("markdown")}, "Copy Markdown"))),
     apart.length ? el("details", {class: "card block"}, el("summary", {class: "small"}, `${apart.length} run${apart.length > 1 ? "s" : ""} kept apart: not comparable`),
       el("div", {class: "small", style: {marginTop: "6px"}}, apart.slice(0, 30).map((u) => el("div", {}, el("a", {href: `#/run/${encodeURIComponent(project.name)}/${u.run.id}`}, u.run.experience), ` — ${reason(u)}`)))) : null);
@@ -2329,7 +2392,7 @@ function modelPanels(stepName, model, selected, bestRun) {
   // shared; the plain PyTorch modules under it stay folded until clicked.
   const declaredBy = {};
   for (const s of selected.steps || []) for (const b of Object.values(s.blocks?.blocks || {})) {
-    if (!b.class) continue;
+    if (!b.class || b.op) continue;
     const seen = declaredBy[b.class];
     if (!seen) declaredBy[b.class] = {...b};
     else for (const k of ["role", "doc", "repeat", "shared", "tools", "settings", "inside"]) if (seen[k] === undefined && b[k] !== undefined) seen[k] = b[k];
@@ -2535,7 +2598,7 @@ const TECHNICAL = /^(Generator|device|dtype|str|int|float|bool|NoneType|None|(li
 function isTechnical(type) { return TECHNICAL.test(String(type || "").trim()); }
 function modelBlocks(mine) {
   // The blocks that hold other blocks (a model and its parts), largest first.
-  const kids = (n) => Object.keys(mine.blocks).filter((k) => mine.blocks[k].inside === n && mine.blocks[k].role !== "tool").length;
+  const kids = (n) => Object.keys(mine.blocks).filter((k) => mine.blocks[k].inside === n && mine.blocks[k].role !== "tool" && !mine.blocks[k].op).length;
   return Object.keys(mine.blocks).filter((n) => kids(n) >= 2).sort((a, b) => kids(b) - kids(a));
 }
 function figureScope(mine, scope) {
@@ -2544,12 +2607,161 @@ function figureScope(mine, scope) {
   let frame = null;
   for (let k = 0; k < 4; k++) {
     const here = Object.keys(mine.blocks).filter((n) => (mine.blocks[n].inside ?? null) === scope && mine.blocks[n].figure !== false);
-    const kids = here.length === 1 ? Object.keys(mine.blocks).filter((n) => mine.blocks[n].inside === here[0] && mine.blocks[n].role !== "tool") : [];
+    const kids = here.length === 1 ? Object.keys(mine.blocks).filter((n) => mine.blocks[n].inside === here[0] && mine.blocks[n].role !== "tool" && !mine.blocks[n].op) : [];
     if (kids.length < 2) break;
     frame = scope = here[0];
   }
   if (scope !== null && frame === null) frame = scope;     // a block opened: drawn in its frame
   return {scope, frame};
+}
+// A value given to this many blocks or more (a mask, positions) is not drawn as one arrow
+// per block: it is named once under the figure, as a paper says "the mask is given to
+// every layer". It stays drawn into a block that takes nothing else: that block processes it.
+const SHARED_MIN = 3;
+function listed(names, most) {
+  // "a", "a and b", "a, b and c", "a, b, c and 3 more"
+  const shown = names.length > most ? [...names.slice(0, most - 1), `${names.length - most + 1} more`] : names;
+  return shown.length > 1 ? `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}` : shown[0] || "";
+}
+function sharedInputs(edges, blocks, here) {
+  // Removes from `edges` the arrows not drawn; returns the notes [{label, text}].
+  const declared = (e) => (blocks[e.to]?.hidden || []).includes(e.label);
+  const takers = new Map();
+  for (const e of edges) if (e.from.startsWith("input:") && !e.to.startsWith("output:")) {
+    if (!takers.has(e.from)) takers.set(e.from, new Set());
+    takers.get(e.from).add(e.to);
+  }
+  const shared = new Set([...takers].filter(([, to]) => to.size >= SHARED_MIN).map(([id]) => id));
+  const others = (to) => edges.filter((e) => e.to === to && !shared.has(e.from) && !declared(e)).length;
+  const cut = edges.filter((e) => declared(e) || (shared.has(e.from) && others(e.to) > 0));
+  if (!cut.length) return [];
+  const byLabel = new Map();
+  for (const e of cut) {
+    if (!byLabel.has(e.label)) byLabel.set(e.label, {type: e.type, to: new Set(), drawn: false});
+    byLabel.get(e.label).to.add(e.to);
+  }
+  for (const e of cut) edges.splice(edges.indexOf(e), 1);
+  for (const e of edges) if (byLabel.has(e.label) && e.from === `input:${e.label}`) byLabel.get(e.label).drawn = true;
+  const all = here.filter((n) => blocks[n]?.role !== "tool" && !blocks[n]?.op);
+  return [...byLabel].map(([label, x]) => {
+    const kind = (String(x.type || "").match(/^\w+\[(\w+), /) || [])[1];
+    const whom = !x.drawn && all.length > 1 && all.every((n) => x.to.has(n)) ? "every block"
+      : listed([...x.to], 6);
+    return {label, text: `${label}${kind ? ` (${kind})` : ""} is ${x.drawn ? "also " : ""}given to ${whom}.`};
+  });
+}
+// ── the operations between blocks (useml.figure), drawn as in a paper ──
+// A tensor is a slab (a box seen in relief); its parts are coloured, and the arrow that
+// carries a part has its colour.
+const PART_COLORS = [["#e0e7ff", "#4f46e5"], ["#fef3c7", "#d97706"], ["#dcfce7", "#16a34a"],
+  ["#fce7f3", "#db2777"], ["#e0f2fe", "#0284c7"], ["#f3e8ff", "#9333ea"]];
+const OP_SYMBOLS = {add: "+", sub: "−", mul: "×", matmul: "@"};
+function slabSvg(x, y, w, h, d, parts, grey = false) {
+  // parts: [{frac, i}] along the width (i: the colour), or [] for one plain slab
+  const list = parts.length ? parts : [{frac: 1, i: -1}];
+  const out = [];
+  let px = x;
+  list.forEach((p, k) => {
+    const pw = w * p.frac;
+    const [f, st] = p.i < 0 || grey ? ["#f3f4f6", "#9ca3af"] : PART_COLORS[p.i % PART_COLORS.length];
+    out.push(`<polygon points="${px},${y + d} ${px + d},${y} ${px + pw + d},${y} ${px + pw},${y + d}" fill="${f}" stroke="${st}" stroke-width=".9"/>`);
+    out.push(`<rect x="${px}" y="${y + d}" width="${pw}" height="${h}" fill="${f}" stroke="${st}" stroke-width=".9"/>`);
+    if (k === list.length - 1) out.push(`<polygon points="${px + pw},${y + d} ${px + pw + d},${y} ${px + pw + d},${y + h} ${px + pw},${y + d + h}" fill="${st}" fill-opacity=".22" stroke="${st}" stroke-width=".9"/>`);
+    px += pw;
+  });
+  return out.join("");
+}
+function sliceRange(index, shape) {
+  // "[:, :64]" on a shape [8, 128] -> {from: 0, to: .5}: the part taken along the cut dim
+  const items = String(index || "").replace(/^\[|\]$/g, "").split(",").map((t) => t.trim());
+  for (let i = items.length - 1; i >= 0; i--) {
+    const m = items[i].match(/^(-?\d*):(-?\d*)$/);
+    if (!m || (m[1] === "" && m[2] === "")) continue;
+    const dim = items[0] === "…" ? (shape?.length || items.length) - (items.length - i) : i;
+    const n = shape?.[dim];
+    if (!n) return null;
+    const at = (t, dflt) => t === "" ? dflt : (Number(t) < 0 ? n + Number(t) : Number(t));
+    return {from: Math.max(0, at(m[1], 0)) / n, to: Math.min(n, at(m[2], n)) / n};
+  }
+  return null;
+}
+function opGlyph(b, name, fields) {
+  // {w, h, opDraw(x, y), colors: {out label: colour}, inColors: {in label: colour}, outColor}
+  const p = b.params || {}, kind = b.op;
+  const outs = Object.keys(b.outputs || {}), ins = Object.keys(b.inputs || {});
+  const colors = {}, inColors = {};
+  let outColor = null;
+  const caption = (lines) => lines.filter(Boolean);
+  const defaultName = [kind, `${p.how || "mean"} pool`].includes(name.replace(/ #\d+$/, ""));
+  const title = defaultName ? null : name;
+  let w, h, body, cap;
+  if (OP_SYMBOLS[kind] || ["add", "sub", "mul"].includes(kind)) {
+    w = 28; h = 28;
+    body = (x, y) => `<circle cx="${x + 14}" cy="${y + 14}" r="13" fill="#ffffff" stroke="#374151" stroke-width="1.4"/>` +
+      `<text x="${x + 14}" y="${y + 19}" font-size="15" font-weight="600" text-anchor="middle" fill="#111827">${OP_SYMBOLS[kind]}</text>`;
+    cap = caption([kind === "matmul" ? "matmul" : null]);
+  } else if (kind === "split" || kind === "concat") {
+    const sizes = (kind === "split" ? p.sizes : p.sizes) || [];
+    const total = sizes.reduce((a, c) => a + (c || 0), 0);
+    const parts = sizes.length && total ? sizes.map((sz, i) => ({frac: (sz || 0) / total, i})) : [];
+    (kind === "split" ? outs : ins).forEach((label, i) => { (kind === "split" ? colors : inColors)[label] = PART_COLORS[i % PART_COLORS.length][1]; });
+    w = 74; h = 46;
+    body = (x, y) => slabSvg(x, y, 62, 34, 10, parts);
+    cap = caption([`${kind}${p.dim !== undefined ? ` · dim ${p.dim}` : ""}`, sizes.length ? sizes.join(" | ") : null]);
+  } else if (kind === "slice") {
+    const r = sliceRange(p.index, p.shape);
+    const parts = r ? [{frac: r.from, i: -1}, {frac: r.to - r.from, i: 0}, {frac: 1 - r.to, i: -1}].filter((q) => q.frac > 0.001) : [];
+    outColor = PART_COLORS[0][1];
+    w = 74; h = 46;
+    body = (x, y) => slabSvg(x, y, 62, 34, 10, parts);
+    cap = caption([p.index || "slice"]);
+  } else if (kind === "pool") {
+    w = 92; h = 46;
+    body = (x, y) => slabSvg(x, y, 40, 34, 10, []) +
+      `<path d="M${x + 54},${y + 27} L${x + 66},${y + 27}" stroke="#6b7280" stroke-width="1.2" marker-end="url(#fig-side)"/>` +
+      slabSvg(x + 70, y, 8, 34, 10, [{frac: 1, i: 0}]);
+    cap = caption([`${p.how || "mean"} pool`, p.dim !== undefined ? `over dim ${p.dim}` : null]);
+  } else if (kind === "stack") {
+    w = 74; h = 50;
+    body = (x, y) => [8, 4, 0].map((d, i) => slabSvg(x + d, y + d, 50, 30, 8, [{frac: 1, i}])).join("");
+    cap = caption([`stack${p.dim !== undefined ? ` · dim ${p.dim}` : ""}`]);
+  } else if (kind === "regions") {
+    const [W, H] = p.size || [4, 3];
+    const iw = 120, ih = Math.max(40, Math.min(110, iw * H / W));
+    const img = fields.find((f) => f.kind === "image" && safeImage(f.data));
+    const boxes = Object.entries(p.boxes || {});
+    boxes.forEach(([label], i) => { colors[label] = PART_COLORS[i % PART_COLORS.length][1]; });
+    w = iw; h = ih;
+    body = (x, y) => (img ? `<image href="${img.data}" x="${x}" y="${y}" width="${iw}" height="${ih}" preserveAspectRatio="none"/>`
+        : `<rect x="${x}" y="${y}" width="${iw}" height="${ih}" fill="#f3f4f6"/><text x="${x + iw / 2}" y="${y + ih / 2 + 4}" font-size="10" text-anchor="middle" fill="#9ca3af">image</text>`) +
+      `<rect x="${x}" y="${y}" width="${iw}" height="${ih}" fill="none" stroke="#d1d5db"/>` +
+      boxes.map(([label, bx], i) => {
+        const c = PART_COLORS[i % PART_COLORS.length][1];
+        const rx = x + bx[0] / W * iw, ry = y + bx[1] / H * ih, rw = (bx[2] - bx[0]) / W * iw, rh = (bx[3] - bx[1]) / H * ih;
+        return `<rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" fill="${c}" fill-opacity=".12" stroke="${c}" stroke-width="2"/>` +
+          `<text x="${rx + 3}" y="${ry + 11}" font-size="10" font-weight="700" fill="${c}" stroke="#ffffff" stroke-width="3" paint-order="stroke">${esc(label)}</text>`;
+      }).join("");
+    cap = caption(["regions"]);
+  } else {
+    const t = kind;
+    w = textWidth(t, 11, 600, FIG_MONO) + 20; h = 24;
+    body = (x, y) => `<rect x="${x}" y="${y}" width="${w}" height="24" rx="12" fill="#f9fafb" stroke="#6b7280"/>` +
+      `<text x="${x + w / 2}" y="${y + 16}" font-size="11" font-weight="600" font-family="${FIG_MONO}" text-anchor="middle" fill="#111827">${esc(t)}</text>`;
+    cap = [];
+  }
+  const capW = Math.max(0, ...cap.map((c) => textWidth(c, 10, 400, FIG_MONO)));
+  const titleH = title ? 15 : 0;
+  const W = Math.max(w, capW, title ? textWidth(title, 11, 700) : 0);
+  const H = titleH + h + cap.length * 12 + (cap.length ? 4 : 0);
+  return {w: W, h: H, colors, inColors, outColor, opDraw: (x, y) => {
+    const ox = x + (W - w) / 2;
+    const parts = [`<g><title>${esc(`${name}${b.site ? ` · ${b.site}` : ""}${b.doc ? `\n${b.doc}` : ""}`)}</title>`];
+    if (title) parts.push(`<text x="${x + W / 2}" y="${y + 11}" font-size="11" font-weight="700" text-anchor="middle" fill="#111827">${esc(title)}</text>`);
+    parts.push(body(ox, y + titleH));
+    cap.forEach((c, i) => parts.push(`<text x="${x + W / 2}" y="${y + titleH + h + 13 + i * 12}" font-size="10" font-family="${FIG_MONO}" text-anchor="middle" fill="#4b5563">${esc(c)}</text>`));
+    parts.push("</g>");
+    return parts.join("");
+  }};
 }
 function figureSvg(mine, scope, opts, shown, frame = null, sizes = {}) {
   // shown: {"input:x"|"output:y": [example fields]}; frame: the block whose inside this is
@@ -2570,6 +2782,7 @@ function figureSvg(mine, scope, opts, shown, frame = null, sizes = {}) {
     const id = `${e.from}>${e.to}>${e.label}`;
     if (!seenEdge.has(id)) { seenEdge.add(id); edges.push(e); }
   }
+  const notes = opts.technical ? [] : sharedInputs(edges, blocks, here);
   const nodes = new Map();
   for (const e of edges) for (const id of [e.from, e.to]) if (!nodes.has(id)) nodes.set(id, {id, kind: id.startsWith("input:") ? "input" : id.startsWith("output:") ? "output" : "block", name: id.replace(/^(input|output):/, "")});
   for (const n of here) if (!nodes.has(n)) nodes.set(n, {id: n, kind: "block", name: n});
@@ -2591,10 +2804,11 @@ function figureSvg(mine, scope, opts, shown, frame = null, sizes = {}) {
       continue;
     }
     const b = blocks[n.name] || {};
-    const kids = Object.keys(blocks).filter((k) => blocks[k].inside === n.name && visible(k) && blocks[k].role !== "tool");
+    if (b.op) { Object.assign(n, opGlyph(b, n.name, shown[`op:${n.name}`] || [])); n.total = n.h; n.above = 0; continue; }
+    const kids = Object.keys(blocks).filter((k) => blocks[k].inside === n.name && visible(k) && blocks[k].role !== "tool" && !blocks[k].op);
     const tools = {...(b.tools || {})};
     for (const k of Object.keys(blocks)) if (blocks[k].inside === n.name && blocks[k].role === "tool" && visible(k)) tools[k] = blocks[k].doc || "";
-    n.kids = kids.map((k) => ({name: k, b: blocks[k], w: Math.max(textWidth(k, 11, 600) + 18, 64), inner: Object.values(blocks).filter((x) => x.inside === k).length}));
+    n.kids = kids.map((k) => ({name: k, b: blocks[k], w: Math.max(textWidth(k, 11, 600) + 18, 64), inner: Object.values(blocks).filter((x) => x.inside === k && !x.op).length}));
     n.tools = Object.entries(tools).map(([name, doc]) => ({name, doc, w: textWidth(name, 10.5, 500) + 16}));
     // the blocks inside: in columns, in the order values flow between them
     n.inner = (mine.flow || []).filter((e) => e.inside === n.name && kids.includes(e.from) && kids.includes(e.to));
@@ -2640,14 +2854,14 @@ function figureSvg(mine, scope, opts, shown, frame = null, sizes = {}) {
   const cols = columns.filter(Boolean);
   const labelOf = (e) => ({name: e.from === `input:${e.label}` || e.to === `output:${e.label}` ? "" : e.label || "", type: opts.types ? shortType(e.type) : ""});
   let x = 24, height = 0;
-  const colX = [];
+  const colX = [];                 // [left, right] of each column
   cols.forEach((col, i) => {
     const into = edges.filter((e) => col.some((n) => n.id === e.to));
     const gap = i === 0 ? 0 : Math.max(70, ...into.map((e) => { const l = labelOf(e); return Math.max(textWidth(l.name, 11, 500), textWidth(l.type, 10, 400, FIG_MONO)) + 44; }));
     x += gap;
-    colX.push(x);
     const w = Math.max(...col.map((n) => n.w));
-    col.forEach((n) => { n.x = x + (n.kind === "input" ? w - n.w : n.kind === "output" ? 0 : (w - n.w) / 2); });
+    col.forEach((n) => { n.x = x + (n.kind === "input" ? w - n.w : n.kind === "output" ? 0 : (w - n.w) / 2); n.col = i; });
+    colX[i] = [x, x + w];
     x += w;
     height = Math.max(height, col.reduce((s, n) => s + n.total, 0) + (col.length - 1) * 34);
   });
@@ -2677,13 +2891,51 @@ function figureSvg(mine, scope, opts, shown, frame = null, sizes = {}) {
     const k = list.indexOf(e);
     return n.y + n.h * (k + 1) / (list.length + 1);
   };
+  // An arrow that skips columns would cross the boxes between: it goes around them, in a
+  // lane above or below (the side nearer its ends), one lane per arrow.
+  const lanes = () => {
+    const found = new Map(), count = {above: 0, below: 0};
+    for (const e of edges) {
+      const a = nodes.get(e.from), b = nodes.get(e.to);
+      if (b.col - a.col < 2) continue;
+      const y1 = spreadY(a, outgoing[e.from], e), y2 = spreadY(b, incoming[e.to], e);
+      const between = [...nodes.values()].filter((n) => n.col > a.col && n.col < b.col);
+      const lo = Math.min(y1, y2) - 8, hi = Math.max(y1, y2) + 8;
+      if (!between.some((n) => n.y - (n.above || 0) < hi && n.y + n.total > lo)) continue;   // nothing in the way
+      const topY = Math.min(...between.map((n) => n.y - (n.above || 0))), lowY = Math.max(...between.map((n) => n.y + n.total));
+      const side = Math.abs(y1 - topY) + Math.abs(y2 - topY) <= Math.abs(y1 - lowY) + Math.abs(y2 - lowY) ? "above" : "below";
+      const k = count[side]++;
+      found.set(e, {side, y: side === "above" ? topY - 16 - k * 16 : lowY + 16 + k * 16, k});
+    }
+    return found;
+  };
+  let route = lanes();
+  const highest = Math.min(Infinity, ...[...route.values()].map((r) => r.y));
+  const shift = Math.max(0, top + 4 - highest);
+  if (shift) { for (const n of nodes.values()) n.y += shift; height += shift; route = lanes(); }
+  for (const r of route.values()) height = Math.max(height, r.y + 10 - top);
   const edgeSvg = edges.map((e) => {
     const a = nodes.get(e.from), b = nodes.get(e.to);
     const x1 = a.x + a.w + (a.kind === "input" ? 6 : 0), y1 = spreadY(a, outgoing[e.from], e);
     const x2 = b.x - (b.kind === "output" ? 8 : 2), y2 = spreadY(b, incoming[e.to], e);
     const mid = (x1 + x2) / 2, isMain = main.has(e);
-    const l = labelOf(e), lx = mid, ly = (y1 + y2) / 2;
-    return `<path d="M${x1},${y1} C${mid},${y1} ${mid},${y2} ${x2},${y2}" fill="none" stroke="${isMain ? "#111827" : "#9ca3af"}" stroke-width="${isMain ? 2.2 : 1.3}" marker-end="url(#fig-${isMain ? "main" : "side"})"/>` +
+    const lane = route.get(e);
+    // the arrow of a coloured part (a split, a region…) has its colour
+    const tint = !isMain && (a.colors?.[e.label] || a.outColor || b.inColors?.[e.label]);
+    const tintMarker = tint ? `fig-part-${PART_COLORS.findIndex((c) => c[1] === tint)}` : null;
+    const l = labelOf(e), lx = mid, ly = (y1 + y2) / 2; let d = `M${x1},${y1} C${mid},${y1} ${mid},${y2} ${x2},${y2}`;
+    if (lane) {
+      // out into the gap after its column, along the lane, down into the gap before the target
+      const ta = colX[a.col][1] + 16 + (lane.k % 4) * 6, tb = colX[b.col][0] - 16 - (lane.k % 4) * 6, cy = lane.y;
+      const turn = (fx, fy, tx, ty) => { const r = Math.min(10, Math.abs(ty - fy) / 2); const s = Math.sign(ty - fy) || 1;
+        return `L${tx - r},${fy} Q${tx},${fy} ${tx},${fy + s * r} L${tx},${ty - s * r} Q${tx},${ty} ${tx + r},${ty}`; };
+      d = `M${x1},${y1} ${turn(x1, y1, ta, cy)} ${turn(ta, cy, tb, y2)} L${x2},${y2}`;
+      // the label sits on its lane, in one line (lanes are close: two lines would overlap)
+      const text = [l.name, l.type].filter(Boolean).join(" · ");
+      return `<path d="${d}" fill="none" stroke="${isMain ? "#111827" : tint || "#9ca3af"}" stroke-width="${isMain ? 2.2 : 1.3}" marker-end="url(#${isMain ? "fig-main" : tintMarker || "fig-side"})"/>` +
+        (text ? `<text x="${(ta + tb) / 2}" y="${cy + 3.5}" font-size="10" font-family="${FIG_MONO}" text-anchor="middle" fill="${isMain ? "#111827" : "#4b5563"}" stroke="#ffffff" stroke-width="5" paint-order="stroke">${esc(text)}</text>` : "");
+    }
+    return `<path d="${d}" fill="none" stroke="${isMain ? "#111827" : tint || "#9ca3af"}" stroke-width="${isMain ? 2.2 : 1.3}" marker-end="url(#${isMain ? "fig-main" : tintMarker || "fig-side"})"/>` +
       (l.name ? `<text x="${lx}" y="${ly - (l.type ? 9 : 5)}" font-size="11" font-weight="500" text-anchor="middle" fill="${isMain ? "#111827" : "#4b5563"}" stroke="#ffffff" stroke-width="4" paint-order="stroke">${esc(l.name)}</text>` : "") +
       (l.type ? `<text x="${lx}" y="${ly + 5}" font-size="10" font-family="${FIG_MONO}" text-anchor="middle" fill="#6b7280" stroke="#ffffff" stroke-width="4" paint-order="stroke">${esc(l.type)}</text>` : "");
   });
@@ -2700,6 +2952,7 @@ function figureSvg(mine, scope, opts, shown, frame = null, sizes = {}) {
       }
       continue;
     }
+    if (n.opDraw) { out.push(n.opDraw(n.x, n.y)); continue; }
     const b = blocks[n.name] || {}, [fill, stroke, ink] = roleColors(b.role);
     const g = [];
     if (b.repeat && !b.shared) for (const d of [8, 4]) g.push(`<rect x="${n.x + d}" y="${n.y + d}" width="${n.w}" height="${n.h}" rx="10" fill="${fill}" stroke="${stroke}" stroke-opacity=".5"/>`);
@@ -2793,10 +3046,17 @@ function figureSvg(mine, scope, opts, shown, frame = null, sizes = {}) {
       (fb.repeat ? `<text x="${x1 - 12}" y="${y0 + 21}" font-size="11" font-weight="700" text-anchor="end" fill="${fs}">×${esc(fb.repeat)}</text>` : "") + `</g>`);
     bottom = Math.max(bottom, y1 + 16);
   }
-  // ── legend: the roles drawn, and the main path ──
+  // ── what is given to many blocks, named once ──
   const legend = [];
+  if (notes.length) {
+    const lines = notes.map((n) => n.text);
+    lines.forEach((line, i) => legend.push(`<text x="24" y="${bottom + 8 + i * 15}" font-size="10.5" fill="#374151">${esc(line)}</text>`));
+    width = Math.max(width, 24 + Math.max(...lines.map((l) => textWidth(l, 10.5))) + 16);
+    bottom += lines.length * 15 + 6;
+  }
+  // ── legend: the roles drawn, and the main path ──
   if (opts.legend) {
-    const roles = [...new Set([...nodes.values()].filter((n) => n.kind === "block").flatMap((n) => [blocks[n.name]?.role, ...(n.kids || []).map((k) => k.b.role)]).filter(Boolean))];
+    const roles = [...new Set([...nodes.values()].filter((n) => n.kind === "block").flatMap((n) => [blocks[n.name]?.role, ...(n.kids || []).map((k) => k.b.role)]).filter((r) => r && r !== "op"))];
     if ([...nodes.values()].some((n) => n.tools?.length) && !roles.includes("tool")) roles.push("tool");
     let lx = 24;
     const ly = bottom + 6;
@@ -2810,9 +3070,9 @@ function figureSvg(mine, scope, opts, shown, frame = null, sizes = {}) {
   }
   const marker = (id, color, back = false) => `<marker id="${id}" viewBox="0 0 10 10" refX="${back ? 1 : 9}" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="${back ? "M10,0 L0,5 L10,10 z" : "M0,0 L10,5 L0,10 z"}" fill="${color}"/></marker>`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(width)}" height="${Math.ceil(bottom)}" viewBox="0 0 ${Math.ceil(width)} ${Math.ceil(bottom)}" font-family="${FIG_FONT}">` +
-    `<defs>${marker("fig-main", "#111827")}${marker("fig-side", "#9ca3af")}${marker("fig-tool", ROLE_COLORS.tool[1])}${marker("fig-tool-back", ROLE_COLORS.tool[1], true)}</defs>` +
+    `<defs>${marker("fig-main", "#111827")}${marker("fig-side", "#9ca3af")}${PART_COLORS.map((c, i) => marker(`fig-part-${i}`, c[1])).join("")}${marker("fig-tool", ROLE_COLORS.tool[1])}${marker("fig-tool-back", ROLE_COLORS.tool[1], true)}</defs>` +
     `<rect width="100%" height="100%" fill="#ffffff"/>${edgeSvg.join("")}${out.join("")}${legend.join("")}</svg>`;
-  return {svg, width, height: bottom, order: order.filter((n) => n.kind === "block").map((n) => n.name)};
+  return {svg, width, height: bottom, notes: notes.map((n) => n.text), order: order.filter((n) => n.kind === "block").map((n) => n.name)};
 }
 function figureExamples(mine, scope, frame = null) {
   // {"input:x"|"output:y": [hash, field name or null]} — where each example field goes:
@@ -2826,7 +3086,7 @@ function figureExamples(mine, scope, frame = null) {
     for (const e of io) {
       const name = side === "input" ? e.to : e.from, id = side === "input" ? e.from : e.to;
       const hash = blocks[name]?.example?.[side];
-      if (!hash) continue;
+      if (!hash || blocks[name]?.op) continue;           // an operation shows its example itself
       if (!byBlock.has(name)) byBlock.set(name, {hash, ids: []});
       if (!byBlock.get(name).ids.includes(id)) byBlock.get(name).ids.push(id);
     }
@@ -2836,6 +3096,10 @@ function figureExamples(mine, scope, frame = null) {
     for (const {hash, ids} of byBlock.values()) wanted.push({side, hash, ids});
     const own = frame && blocks[frame]?.example?.[side];
     if (own && all.length && !byBlock.size) wanted.push({side, hash: own, ids: all});
+  }
+  // an operation that keeps an example (useml.figure.regions): its image, drawn in it
+  for (const [name, b] of Object.entries(blocks)) {
+    if (b.op && b.example?.input && (b.inside ?? null) === scope) wanted.push({side: "op", hash: b.example.input, ids: [`op:${name}`]});
   }
   return wanted;
 }
@@ -2923,7 +3187,7 @@ function figurePanel(stepName, mine, scope, setScope, source = null, run = null)
     box.querySelector("svg").style.maxWidth = `${Math.ceil(current.width)}px`;   // fits the page; never larger than drawn
     box.querySelectorAll("[data-scope]").forEach((g) => g.addEventListener("click", () => setScope(g.getAttribute("data-scope"))));
     const docs = [...(frame ? [frame] : []), ...current.order].filter((n) => mine.blocks[n]?.doc).map((n) => `${n}: ${mine.blocks[n].doc.replace(/`/g, "").replace(/\.$/, "")}.`);
-    caption.textContent = `${drawn ? `Inside “${drawn}”` : `The blocks of step “${stepName}”`}, from the inputs (left) to the outputs (right); the bold arrows follow the main path of the data. ${docs.join(" ")}`.trim();
+    caption.textContent = `${drawn ? `Inside “${drawn}”` : `The blocks of step “${stepName}”`}, from the inputs (left) to the outputs (right); the bold arrows follow the main path of the data. ${current.notes.join(" ")} ${docs.join(" ")}`.replace(/\s+/g, " ").trim();
   };
   draw();
   const toggle = (key, text, title) => el("label", {class: "inline-label", title},
@@ -2952,7 +3216,7 @@ function figurePanel(stepName, mine, scope, setScope, source = null, run = null)
       toggle("settings", "settings", "the first settings of each block"),
       Object.keys(sizes).length ? toggle("sizes", "layers", "the parameters and the layers of each block, from the PyTorch module of its class") : null, toggle("example", "example", "a real input and output, kept with @useml.block(example=True)"),
       toggle("legend", "legend", "the roles and the main path"),
-      toggle("technical", "all inputs", "also the inputs that configure a call: a random generator, a device, a plain number or word, a list of numbers"),
+      toggle("technical", "all inputs", "every arrow: also the inputs that configure a call (a random generator, a device, a plain number or word, a list of numbers), and the ones given to many blocks, which are otherwise named once under the figure"),
       el("span", {class: "grow"}),
       el("button", {class: "btn small", onclick: () => current && download(`${file}.svg`, svgBlob())}, "SVG"),
       el("button", {class: "btn small", onclick: () => current && png()}, "PNG"),
@@ -2973,6 +3237,24 @@ function modelScope(run, stepName) {
   return models.find((n) => roots.has(mine.blocks[n].class)) || models[0] || null;
 }
 function blocksOf(run, stepName) { return run.steps.find((s) => s.name === stepName)?.blocks || null; }
+function throughOps(flow, blocks) {
+  // The arrows with the operations (useml.figure) taken out: A → split → B becomes A → B,
+  // labelled as it reaches B.
+  const isOp = (id) => !!blocks[id]?.op;
+  if (!flow.some((e) => isOp(e.from) || isOp(e.to))) return flow;
+  const out = [], seen = new Set();
+  const origins = (id, depth = 0) => depth > 8 ? [] : flow.filter((e) => e.to === id).flatMap((e) => isOp(e.from) ? origins(e.from, depth + 1) : [e]);
+  for (const e of flow) {
+    if (isOp(e.to)) continue;
+    const starts = isOp(e.from) ? origins(e.from) : [e];
+    for (const s0 of starts) {
+      const joined = {...e, from: s0.from};
+      const id = `${joined.from}>${joined.to}>${joined.label}>${joined.inside}`;
+      if (!seen.has(id)) { seen.add(id); out.push(joined); }
+    }
+  }
+  return out;
+}
 function blockPanels(stepName, model, selected, bestRun, defaultScope = null) {
   // One panel per step whose code declares blocks: inputs → blocks → outputs, with arrows
   // labelled by the value they carry. A block that calls other blocks opens on its inside.
@@ -2997,7 +3279,9 @@ function blockPanels(stepName, model, selected, bestRun, defaultScope = null) {
   const scopeKey = `${view.method}/${stepName}`;
   let scope = scopeKey in mapState.blockScope ? mapState.blockScope[scopeKey] : defaultScope;
   if (scope !== null && !mine.blocks[scope]) scope = null;
-  const blocks = mine.blocks, flow = mine.flow || [];
+  // The details list the declared blocks; an operation between two (useml.figure) is
+  // looked through: its arrows join the blocks on each side. The figure draws it.
+  const blocks = Object.fromEntries(Object.entries(mine.blocks).filter(([, b]) => !b.op)), flow = throughOps(mine.flow || [], mine.blocks);
   const here = Object.keys(blocks).filter((n) => (blocks[n].inside ?? null) === scope);
   const edges = flow.filter((e) => (e.inside ?? null) === scope);
   const nodes = new Map();                          // id -> {id, kind, name}
@@ -3015,6 +3299,7 @@ function blockPanels(stepName, model, selected, bestRun, defaultScope = null) {
   // Across runs: the versions of each block's code, the values tried for each setting.
   const across = {};
   for (const run of withBlocks) for (const [name, b] of Object.entries(blocksOf(run, stepName).blocks || {})) {
+    if (b.op) continue;
     const entry = across[name] ||= {codes: new Map(), settings: {}, used: []};
     entry.used.push({run, hash: b.code, cls: b.class});
     if (b.code && !entry.codes.has(b.code)) entry.codes.set(b.code, run.ended || 0);
@@ -3053,7 +3338,7 @@ function blockPanels(stepName, model, selected, bestRun, defaultScope = null) {
     if (n.kind !== "block") return el("div", {class: `flow-io ${n.kind}`, "data-node": n.id}, n.name);
     const b = blocks[n.name] || {}, other = best.blocks?.[n.name], entry = across[n.name] || {codes: new Map(), settings: {}};
     const varies = entry.codes.size > 1;
-    const inside = Object.values(blocks).filter((x) => x.inside === n.name).length;
+    const inside = Object.values(blocks).filter((x) => x.inside === n.name && !x.op).length;
     const settings = Object.entries(b.settings || {}).filter(([, v]) => !(v && typeof v === "object" && v.$block));
     const changedCode = shown !== bestRun && other && other.code !== b.code;
     const row = ([k, v]) => {
@@ -3945,7 +4230,7 @@ function paperExport(format, {vary, cols, blocks, values, ranks, oracles = []}) 
     const header = [view.kind === "bench" ? "Model" : "Run", ...vary.map(shortKey), ...cols.map((c) => `${shortBench(c.bench)} ${c.metric}`)];
     const lines = [`| ${header.map(esc).join(" | ")} |`, `|${header.map(() => "---").join("|")}|`];
     for (const rows of blocks) for (const run of rows) lines.push(`| ${[esc(name(run)), ...vary.map((k) => esc(text(run.factors?.[k]))), ...cols.map((c) => score(c, run))].join(" | ")} |`);
-    for (const o of oracles) lines.push(`| ${[`_best of ${esc(o.method)}_`, ...vary.map(() => ""), ...cols.map((c) => typeof o.best[c.id] === "number" ? `_${number(o.best[c.id])}_` : "–")].join(" | ")} |`);
+    for (const o of oracles) lines.push(`| ${[`_${esc(o.label || `best of ${o.method}`)}_`, ...vary.map(() => ""), ...cols.map((c) => typeof o.best[c.id] === "number" ? `_${number(o.best[c.id])}_` : "–")].join(" | ")} |`);
     return lines.join("\n") + "\n";
   }
   const spec = `l${"c".repeat(vary.length)}${benches.map((b) => "c".repeat(cols.filter((c) => c.bench === b).length)).join("")}`;
@@ -3961,7 +4246,7 @@ function paperExport(format, {vary, cols, blocks, values, ranks, oracles = []}) 
   });
   if (oracles.length) {
     lines.push("\\midrule");
-    for (const o of oracles) lines.push([`\\textit{best of ${esc(o.method)}}`, ...vary.map(() => ""),
+    for (const o of oracles) lines.push([`\\textit{${esc(o.label || `best of ${o.method}`)}}`, ...vary.map(() => ""),
       ...cols.map((c) => typeof o.best[c.id] === "number" ? `\\textit{${number(o.best[c.id])}}` : "--")].join(" & ") + " \\\\");
   }
   lines.push("\\bottomrule", "\\end{tabular}");

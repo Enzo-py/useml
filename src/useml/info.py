@@ -915,6 +915,22 @@ def _shown_type(edge: dict) -> str | None:
     return f"{hint} · {seen}" if seen and "[" in seen and any(c.isdigit() for c in seen) else hint
 
 
+def op_text(block: dict) -> str:
+    """An operation between blocks (useml.figure), in words: "split 64|64 on dim -1"."""
+    kind, p = block.get("op", ""), block.get("params") or {}
+    if kind == "split":
+        return f"split {'|'.join(str(s) for s in p.get('sizes') or [])} on dim {p.get('dim')}"
+    if kind == "pool":
+        return f"{p.get('how', 'mean')} over dim {p.get('dim')}"
+    if kind in ("concat", "stack"):
+        return f"{kind} on dim {p.get('dim')}"
+    if kind == "slice":
+        return f"slice {p.get('index', '')}"
+    if kind == "regions":
+        return "regions " + ", ".join(f"{k} {tuple(v)}" for k, v in (p.get("boxes") or {}).items())
+    return kind
+
+
 def flow(kept: list[dict], step: str, best: dict, main: str | None = None) -> list[str]:
     """The blocks declared with `useml.block` that ran in this step, in the order values
     flow: `inputs → block [Class vN] → outputs`, its settings in the best run, `*` for what
@@ -964,7 +980,8 @@ def flow(kept: list[dict], step: str, best: dict, main: str | None = None) -> li
                 figure.append(f"×{block['repeat']}" + (" shared" if block.get("shared") else ""))
             if block.get("tools"):
                 figure.append("tools: " + ", ".join(list(block["tools"])[:8]))
-            lines.append(f"    {'  ' * indent}{sources or '·'} → {name} [{block.get('class', '').split('.')[-1]}{version}]"
+            kind = op_text(block) if block.get("op") else f"{block.get('class', '').split('.')[-1]}{version}"
+            lines.append(f"    {'  ' * indent}{sources or '·'} → {name} [{kind}]"
                          + (f" → {targets}" if targets else "") + (f" ({block['calls']} calls)" if block.get("calls") else "")
                          + (f" · {' · '.join(figure)}" if figure else ""))
             if block.get("doc"):
@@ -1016,6 +1033,8 @@ def _blocks_in(runs: list[dict]) -> dict:
     for run in sorted(runs, key=lambda r: r.get("ended") or 0):
         for step in run.get("steps") or []:
             for name, block in ((step.get("blocks") or {}).get("blocks") or {}).items():
+                if block.get("op"):
+                    continue                    # an operation between blocks: drawn, not versioned
                 entry = found.setdefault(name, {"class": block.get("class", ""), "versions": {}, "settings": {}})
                 if block.get("code"):
                     users = entry["versions"].setdefault(block["code"], [])

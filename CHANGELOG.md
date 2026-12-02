@@ -5,6 +5,35 @@ tag (`v2.7.0`) and a release on [PyPI](https://pypi.org/project/useml/#history).
 
 "To do" lists what a version asks of you after `pip install -U "useml[monitor]"`.
 
+## 2.9.3 — 2026-12-02
+
+What the data becomes between the blocks, drawn; a figure easier to read.
+
+- New `useml.figure`: `split`, `pool`, `concat`, `regions`, `op`. Each returns what the plain
+  code returns and names the operation for the figure: a tensor drawn as a slab cut into
+  coloured parts, a pool as a slab flattened, an image with its regions framed (a real
+  image, shared only with the group "examples").
+- With PyTorch, the operations between blocks are seen without writing anything, while a
+  step traces its first calls: a slice, a split, a cat, a mean over a dimension, `a + b`
+  between two blocks' outputs. `relu`, `.float()`, `reshape` let the arrow through.
+  `USEML_FIGURE_WATCH=0` turns it off. An operation is drawn, never versioned.
+- A value given to three blocks or more (a mask) is named once under the figure;
+  `@block(hidden=("mask",))` leaves an argument out of a block's arrows.
+- An arrow that skips columns goes around the boxes instead of through them.
+- The protocol table ends with an "oracle baseline" row: on each column, the best score of
+  the reference methods.
+- The dashboard no longer loses a click made while it refreshes, and shows a bar while a
+  click waits for data.
+- Fixed: a private Space opened on huggingface.co stayed empty in a browser that blocks
+  third-party cookies (the page now sends its signed key with each request).
+- Fixed: `useml monitor view` dropped requests (useml's network guard allows one
+  connection at a time); they now go one after the other.
+- The skill has a step-by-step section on the figure: blocks, roles, tools, examples,
+  `useml.figure`, how to check it.
+
+To do: `useml monitor deploy` (the page), then `useml skill install` again where it is
+installed. The operations appear in the runs made with this version.
+
 ## 2.9.2 — 2026-12-02
 
 The figure draws the model alone, like a paper.
