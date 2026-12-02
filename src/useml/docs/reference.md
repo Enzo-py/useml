@@ -120,6 +120,7 @@ printed lines ([exp.md](exp.md)).
 | `useml info protocol <project> <protocol>` | a protocol's table: every model at its best run, evaluated alike |
 | `useml info [project <name> [-m M] \| run <ref> [--code] \| exp <machine>:<name> \| machine <m>] [--local] [--json]` | runs, projects, machines in few words; read only ([info.md](info.md)) |
 | `useml mcp` | the same views as MCP tools for AI assistants |
+| `useml monitor view [--port N] [--html FILE]` | the private Space's dashboard on 127.0.0.1, read only, without signing in to Hugging Face in the browser |
 | `useml skill install [--user]` / `status` | write useml's skill for AI coding assistants in `.claude/skills/useml/` of this project (or of your home, `--user`); `useml check` says when a copy is older than useml |
 | `useml monitor code on\|off\|status` | send the source of the declared blocks to the private dashboard (off by default) |
 | `useml monitor resend` | send every run record of this machine again (fills records kept by an older useml) |

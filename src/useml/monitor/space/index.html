@@ -4043,6 +4043,7 @@ function renderRun() {
     const facts = (entries) => { const kv = el("div", {class: "kv small"}); for (const [k, v] of entries) kv.append(el("div", {}, k), el("div", {class: "mono"}, show(v))); return kv; };
     const table = resultsTable(run.results || {});
     if (table) out.push(table);
+    if (run.results_dropped) out.push(el("div", {class: "small muted"}, `${run.results_dropped} more numbers in this run's reports were not kept (at most 5 000 per run).`));
     if (Object.keys(run.factors || {}).length) out.push(block("Factors", facts(Object.entries(run.factors))));
     out.push(block("Steps", el("div", {class: "steps"}, (run.steps || []).map((s, i) => el("div", {class: `step${s.done ? " done" : ""}`},
       el("span", {class: "mark"}, s.done ? "✓" : String(i + 1)), el("span", {}, s.name), el("span", {class: "small muted"}, s.done ? duration(s.seconds) : ""),

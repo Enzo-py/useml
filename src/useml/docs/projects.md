@@ -581,6 +581,8 @@ its runs again and the dashboard replaces the records that changed (for example,
 update of useml that reads more of each run).
 
 **What a record holds of a report**: every number of the steps' JSON outputs, whatever
-their size (up to 64 MB; lists longer than 20 are left out). A curve has a "best" only
+their size (up to 64 MB; lists longer than 20 are left out), up to 5 000 numbers per run,
+all steps together: a report of 150 benchmarks × 10 metrics is 1 500. Beyond, the
+others are counted, and the run says so (`useml info run`, the run's page). A curve has a "best" only
 when its name says which way is better (`loss`, `error`… lower; `acc`, `f1`… higher);
 for other names (`assign`), its first, last, lowest and highest values.

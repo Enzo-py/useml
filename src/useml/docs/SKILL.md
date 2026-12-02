@@ -19,7 +19,9 @@ useml docs exp          # print one guide: quickstart, adopt, paths-and-hub, sto
 0. To know what runs, what failed and what each attempt gave, read `useml info` first
    (or the `useml_overview` MCP tool), then `useml info project <name> -m <method>`,
    `useml info run <id>`, `useml info exp <machine>:<name>`: short, read only, from every
-   machine. Ask the user for context only when these do not answer.
+   machine. Ask the user for context only when these do not answer. To see the dashboard
+   itself (figures, tables), run `useml monitor view` in the background and open the
+   address it prints in your browser: read only, no Hugging Face sign-in needed.
 0. A project's methods, datasets and focus live in `[project]` of useml.toml
    (`useml docs projects`): start it with `useml project init` (show its proposal before
    `--yes`), change it with `useml project method add|set|rm`, `focus`, `dataset add|rm`

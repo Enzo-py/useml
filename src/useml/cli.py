@@ -622,6 +622,11 @@ def _monitor(args) -> int:
     if command == "serve":
         monitor.serve(port=args.port)
         return 0
+    if command == "view":
+        from .monitor._view import view
+
+        view(port=args.port, html=args.html)
+        return 0
     if command == "deploy":
         result = monitor.deploy(args.space, history=not args.no_history)
         print(f"private Space ready: {result['page']}")
@@ -1031,6 +1036,10 @@ def build_parser() -> argparse.ArgumentParser:
     snapshot_parser.add_argument("--light", action="store_true")
     serve_parser = monitor_commands.add_parser("serve")
     serve_parser.add_argument("--port", type=int, default=8765)
+    view_parser = monitor_commands.add_parser(
+        "view", help="the private Space's dashboard on 127.0.0.1, without signing in (read only)")
+    view_parser.add_argument("--port", type=int, default=8790)
+    view_parser.add_argument("--html", help="serve this page instead (a page being written)")
     deploy_parser = monitor_commands.add_parser("deploy")
     deploy_parser.add_argument("--space", help="owner/name (default: <you>/useml-monitor)")
     deploy_parser.add_argument("--no-history", action="store_true",

@@ -1509,6 +1509,9 @@ def run(src, ref: str, *, project_name: str | None = None, code: bool = False,
     if _results(record):
         shown = {k: v for k, v in _results(record).items() if not k.endswith(".last") or k[:-5] + ".best" not in record["results"]}
         lines.append("RESULTS: " + " · ".join(f"{k}={num(v)}" for k, v in shown.items()))
+    if record.get("results_dropped"):
+        lines.append(f"({record['results_dropped']} more numbers in its reports were not kept: "
+                     "at most 5000 per run)")
     curves = curve_summary(record.get("curves") or {})
     if curves:
         lines.append("CURVES (first → last):")

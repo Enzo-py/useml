@@ -237,6 +237,21 @@ numbers were never written down.
 - **Downloads policy**: the agent is its own process with a single connection; it never
   competes with an experiment's downloads.
 
+## The Space's dashboard, without signing in (for you or an AI assistant)
+
+```bash
+useml monitor view                         # http://127.0.0.1:8790/?token=…, read only
+useml monitor view --html path/index.html  # a page being written, on the real data
+```
+
+`view` serves the page on this computer and fetches its data from your private Space
+with the Hugging Face token this machine already has (the agent's). The token stays in
+that process: the page, and an assistant driving a browser, never see it. Read only: it
+passes on "ask every machine now" and refuses the rest (forgetting a machine). Like
+`serve`, the address holds a random key; another program or page of this computer
+cannot read through it. An AI assistant with a browser (Claude Code's, for instance)
+opens the printed address to look at the dashboard the way you see it.
+
 ## Without Hugging Face
 
 ```bash

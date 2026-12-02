@@ -892,3 +892,29 @@ def test_revision_and_rerun_run_steps_again(project, tmp_path, monkeypatch):
     assert any(p.name.startswith("second.stale-") for p in folder.iterdir())   # set aside, kept
     with pytest.raises(ValueError, match="no step"):
         exp.open("wide/rev").rerun("missing")
+
+
+def test_results_keep_up_to_max_and_count_the_rest(tmp_path):
+    """A report of more than MAX_RESULTS numbers keeps the first MAX_RESULTS (all steps
+    together) and counts the others instead of dropping them silently."""
+    import json as _json
+
+    from useml import projects
+
+    class Fake:
+        def steps(self):
+            return [{"name": "a", "done": True}, {"name": "b", "done": True}]
+
+        def path(self, name):
+            return tmp_path / name
+
+    for name, count in (("a", 3000), ("b", 3000)):
+        (tmp_path / name).mkdir()
+        report = {f"bench{i // 10}": {f"m{i % 10}": i * 0.5} for i in range(0, count, 10)}
+        report = {b: {f"m{j}": j + 0.5 for j in range(10)} for b in report}
+        (tmp_path / name / "output.json").write_text(_json.dumps(report))
+    dropped = [0]
+    found = projects.results(Fake(), dropped)
+    assert len(found) == projects.MAX_RESULTS == 5000
+    assert dropped[0] == 1000
+    assert "b.bench199.m9" in found and "b.bench200.m0" not in found

@@ -5,6 +5,21 @@ tag (`v2.7.0`) and a release on [PyPI](https://pypi.org/project/useml/#history).
 
 "To do" lists what a version asks of you after `pip install -U "useml[monitor]"`.
 
+## 2.9.1 — 2026-12-02
+
+The dashboard seen without signing in; every number of a report kept.
+
+- `useml monitor view`: the private Space's dashboard on 127.0.0.1, read only, with this
+  machine's Hugging Face token (the page never sees it). For you, or an AI assistant with
+  a browser. `--html FILE` serves a page being written, on the real data.
+- Fixed: a run kept only the first 400 numbers of its reports, silently. It now keeps up
+  to 5 000 (all steps together), and says how many more there were (`useml info run`,
+  the run's page).
+- The skill tells assistants about `useml monitor view`.
+
+To do: `useml monitor resend` on each machine, so that runs already kept get their
+missing numbers; `useml skill install` again where it is installed.
+
 ## 2.9.0 — 2026-12-02
 
 A model drawn like a paper's figure; useml's skill for AI assistants.

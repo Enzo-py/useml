@@ -505,20 +505,25 @@ def factors(spec: dict) -> dict:
     return {key: value for key, value in out.items() if not is_plumbing(key, value)}
 
 
-def _numbers(prefix: str, value, out: dict, depth: int = 0) -> None:
-    if depth > 6 or len(out) > 400:
+#: The numbers kept per run, all steps together. A report of 150 benchmarks × 10 metrics
+#: is 1 500; beyond MAX_RESULTS the others are counted (`results_dropped`), not kept.
+MAX_RESULTS = 5000
+
+
+def _numbers(prefix: str, value, out: dict, depth: int = 0, dropped: list | None = None) -> None:
+    if depth > 6:
         return
-    if isinstance(value, bool):
-        out[prefix] = float(value)
-    elif isinstance(value, (int, float)):
-        if math.isfinite(value):
-            out[prefix] = value
+    if isinstance(value, bool) or (isinstance(value, (int, float)) and math.isfinite(value)):
+        if len(out) < MAX_RESULTS:
+            out[prefix] = float(value) if isinstance(value, bool) else value
+        elif dropped is not None:
+            dropped[0] += 1
     elif isinstance(value, dict):
         for key, item in value.items():
-            _numbers(f"{prefix}.{key}", item, out, depth + 1)
+            _numbers(f"{prefix}.{key}", item, out, depth + 1, dropped)
     elif isinstance(value, list) and len(value) <= 20:
         for index, item in enumerate(value):
-            _numbers(f"{prefix}[{index}]", item, out, depth + 1)
+            _numbers(f"{prefix}[{index}]", item, out, depth + 1, dropped)
 
 
 def numbers_of(value, prefix: str = "") -> dict:
@@ -528,16 +533,17 @@ def numbers_of(value, prefix: str = "") -> dict:
     return {key.lstrip("."): number for key, number in out.items()}
 
 
-def results(experience) -> dict:
+def results(experience, dropped: list | None = None) -> dict:
     """{dotted key: number}: the numbers of the steps' JSON outputs (a report of any size
-    up to MAX_REPORT_BYTES; lists longer than 20 are left out)."""
+    up to MAX_REPORT_BYTES; lists longer than 20 are left out; at most MAX_RESULTS, the
+    others counted in `dropped[0]`)."""
     out: dict = {}
     for step in experience.steps():
         path = experience.path(step["name"]) / "output.json"
         if not step["done"] or not path.exists() or path.stat().st_size > MAX_REPORT_BYTES:
             continue
         try:
-            _numbers(step["name"], json.loads(path.read_text()), out)
+            _numbers(step["name"], json.loads(path.read_text()), out, 0, dropped)
         except ValueError:
             continue
     return out
@@ -773,6 +779,7 @@ def record(experience, project: dict | None = None, *, machine: str | None = Non
     name = (project or {}).get("name")
     kept_steps = [{"name": s["name"], **({"blocks": found} if (found := _blocks(experience, s)) else {})}
                   for s in steps]
+    dropped = [0]                                   # numbers beyond MAX_RESULTS
     return {
         "format": FORMAT, "id": run_id(name or "", experience), "project": name,
         "method": method_of(experience.name, spec, project), "experience": experience.name,
@@ -794,7 +801,8 @@ def record(experience, project: dict | None = None, *, machine: str | None = Non
                   for s in steps],
         "declaration": declaration_code(spec, experience.name,
                                         method_of(experience.name, spec, project)),
-        "factors": {**block_factors(kept_steps), **factors(spec)}, "results": {**results(experience), **summary},
+        "factors": {**block_factors(kept_steps), **factors(spec)}, "results": {**results(experience, dropped), **summary},
+        **({"results_dropped": dropped[0]} if dropped[0] else {}),
         "curves": drawn, "configs": _configs(spec), "datasets": _data(spec), "error": error,
     }
 
