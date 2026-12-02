@@ -3077,8 +3077,15 @@ function figureSvg(mine, scope, opts, shown, frame = null, sizes = {}) {
   const outside = (id) => scope !== null && !/^(input|output):/.test(id) && (blocks[id]?.inside ?? null) !== scope;
   const edges = [];
   const seenEdge = new Set();
+  // Inside an opened block, a value drawn outside it (a tensor named, a part of a split)
+  // keeps its drawing at the input: the slab under its name.
+  const parentScope = scope === null ? undefined : (blocks[scope]?.inside ?? null);
+  const parentFlow = (mine.flow || []).filter((e) => (e.inside ?? null) === parentScope);
+  const drawnFrom = {};
+  for (const e of parentFlow) if (e.to === scope && blocks[e.from]?.op) drawnFrom[`input:${e.label}`] ??= {op: e.from, type: e.type};
   for (const e0 of mine.flow || []) {
     if ((e0.inside ?? null) !== scope) continue;
+    if (outside(e0.from) && blocks[e0.from]?.op) drawnFrom[`input:${e0.label}`] = {op: e0.from, type: e0.type};
     const e = outside(e0.from) ? {...e0, from: `input:${e0.label}`} : e0;
     if (e.from.startsWith("input:") && !opts.technical && isTechnical(e.type)) continue;
     if (!(e.from.startsWith("input:") || visible(e.from)) || !(e.to.startsWith("output:") || visible(e.to))) continue;
@@ -3096,6 +3103,26 @@ function figureSvg(mine, scope, opts, shown, frame = null, sizes = {}) {
       else if (!byPair.get(key).fields.includes(e.label)) byPair.get(key).fields.push(e.label);
     }
   }
+  // An opened block that returns an object (a dict) with fields it only passes on: those
+  // fields are known one level up (`block → output:graph`, labelled by field). They are
+  // listed in the object too, and come straight from the input of the same name.
+  const passed = {};
+  if (scope !== null) {
+    for (const e of parentFlow) {
+      if (e.from !== scope || !e.to.startsWith("output:")) continue;
+      (passed[e.to] ||= []).includes(e.label) || passed[e.to].push(e.label);
+    }
+    for (const [out, labels] of Object.entries(passed)) {
+      if (labels.length < 2 || !edges.some((e) => e.to === out)) { delete passed[out]; continue; }
+      for (const f of labels) {
+        if (edges.some((e) => e.to === out && e.fields.includes(f))) continue;
+        const from = `input:${f}`;
+        // given to the block (an arrow inside, or one into it one level up): it goes through
+        const given = edges.find((e) => e.from === from) || parentFlow.find((e) => e.to === scope && e.label === f);
+        if (given) edges.push({from, to: out, label: f, fields: [f], inside: scope, type: given.type});
+      }
+    }
+  }
   const nodes = new Map();
   for (const e of edges) for (const id of [e.from, e.to]) if (!nodes.has(id)) nodes.set(id, {id, kind: id.startsWith("input:") ? "input" : id.startsWith("output:") ? "output" : "block", name: id.replace(/^(input|output):/, "")});
   for (const n of here) if (!nodes.has(n)) nodes.set(n, {id: n, kind: "block", name: n});
@@ -3103,7 +3130,8 @@ function figureSvg(mine, scope, opts, shown, frame = null, sizes = {}) {
   // object: its fields listed in one box, the arrows come into their row.
   for (const n of nodes.values()) {
     if (n.kind !== "output") continue;
-    const fields = [...new Set(edges.filter((e) => e.to === n.id).flatMap((e) => e.fields))].filter((f) => f !== n.name);
+    const coming = [...new Set(edges.filter((e) => e.to === n.id).flatMap((e) => e.fields))];
+    const fields = [...(passed[n.id] || []), ...coming.filter((f) => !(passed[n.id] || []).includes(f))].filter((f) => f !== n.name);
     if (fields.length >= 2) n.fields = fields;
   }
   const level = {};
@@ -3117,6 +3145,17 @@ function figureSvg(mine, scope, opts, shown, frame = null, sizes = {}) {
     if (n.kind !== "block") {
       const fields = opts.example ? (shown[n.id] || []) : [];
       n.visuals = fields.map((f) => ({f, v: figureVisual(f)}));
+      const src = n.kind === "input" && !n.visuals.length && drawnFrom[n.id];
+      if (src) {
+        const b = blocks[src.op] || {}, label = n.name;
+        const part = opGlyph(b, src.op, []);
+        const color = part.colors?.[label] || part.outColor || PART_COLORS[0][1];
+        const ci = Math.max(0, PART_COLORS.findIndex((c) => c[1] === color));
+        const shape = (String(src.type || "").match(/,\s*([\d×]+)\]$/) || [])[1] || (b.op === "tensor" ? (b.params?.shape || []).join("×") : "");
+        const w = Math.max(64, textWidth(shape, 10, 400, FIG_MONO) + 4);
+        n.visuals.push({f: {name: label}, v: {w, h: 46 + (shape ? 12 : 0), draw: (x, y) => slabSvg(x + w - 62, y, 52, 32, 10, [{frac: 1, i: ci}]) +
+          (shape ? `<text x="${x + w}" y="${y + 56}" font-size="10" font-family="${FIG_MONO}" text-anchor="end" fill="#4b5563">${esc(shape)}</text>` : "")}});
+      }
       const labelW = textWidth(n.name, 12, 600, FIG_MONO);
       n.rowsH = n.fields ? n.fields.length * 15 + 6 : 0;
       n.w = Math.max(labelW, ...n.visuals.map((x) => x.v.w), 30, ...(n.fields || []).map((f) => textWidth(f, 10.5, 500, FIG_MONO) + 16));
@@ -3229,7 +3268,7 @@ function figureSvg(mine, scope, opts, shown, frame = null, sizes = {}) {
   // An arrow that skips columns would cross the boxes between: it goes around them, in a
   // lane above or below (the side nearer its ends), one lane per arrow.
   const lanes = () => {
-    const found = new Map(), count = {above: 0, below: 0};
+    const found = new Map(), count = {above: 0, below: 0}, wanted = [];
     for (const e of edges) {
       const a = nodes.get(e.from), b = nodes.get(e.to);
       if (a === b) continue;
@@ -3239,8 +3278,7 @@ function figureSvg(mine, scope, opts, shown, frame = null, sizes = {}) {
         // boxes; out to the right, over everything between, down into the target's left
         const span = [...nodes.values()].filter((n) => n.col >= b.col && n.col <= a.col);
         const topY = Math.min(...span.map((n) => n.y - (n.above || 0)));
-        const k = count.above++;
-        found.set(e, {side: "above", y: topY - 16 - k * 16, k});
+        wanted.push({e, side: "above", edge: topY, back: true, y2});
         continue;
       }
       if (b.col - a.col < 2) continue;
@@ -3249,8 +3287,16 @@ function figureSvg(mine, scope, opts, shown, frame = null, sizes = {}) {
       if (!between.some((n) => n.y - (n.above || 0) < hi && n.y + n.total > lo)) continue;   // nothing in the way
       const topY = Math.min(...between.map((n) => n.y - (n.above || 0))), lowY = Math.max(...between.map((n) => n.y + n.total));
       const side = Math.abs(y1 - topY) + Math.abs(y2 - topY) <= Math.abs(y1 - lowY) + Math.abs(y2 - lowY) ? "above" : "below";
-      const k = count[side]++;
-      found.set(e, {side, y: side === "above" ? topY - 16 - k * 16 : lowY + 16 + k * 16, k});
+      wanted.push({e, side, edge: side === "above" ? topY : lowY, y2});
+    }
+    // The lane nearest the boxes goes to the target nearest them: above, the lowest target
+    // first; below, the highest. An outer lane turns closer to its ends than an inner one.
+    // Then no two arrows cross.
+    const ordered = [...wanted.filter((w) => !w.back).sort((a, b) => a.side === "above" ? b.y2 - a.y2 : a.y2 - b.y2), ...wanted.filter((w) => w.back)];
+    const n = {above: wanted.filter((w) => w.side === "above").length, below: wanted.filter((w) => w.side === "below").length};
+    for (const w of ordered) {
+      const k = count[w.side]++;
+      found.set(w.e, {side: w.side, y: w.side === "above" ? w.edge - 16 - k * 16 : w.edge + 16 + k * 16, k, off: Math.min(3, n[w.side] - 1 - k)});
     }
     return found;
   };
@@ -3271,7 +3317,7 @@ function figureSvg(mine, scope, opts, shown, frame = null, sizes = {}) {
     const l = labelOf(e), lx = mid, ly = (y1 + y2) / 2; let d = `M${x1},${y1} C${mid},${y1} ${mid},${y2} ${x2},${y2}`;
     if (lane) {
       // out into the gap after its column, along the lane, down into the gap before the target
-      const ta = colX[a.col][1] + 16 + (lane.k % 4) * 6, tb = colX[b.col][0] - 16 - (lane.k % 4) * 6, cy = lane.y;
+      const ta = colX[a.col][1] + 16 + Math.max(0, lane.off) * 6, tb = colX[b.col][0] - 16 - Math.max(0, lane.off) * 6, cy = lane.y;
       d = roundedPath([[x1, y1], [ta, y1], [ta, cy], [tb, cy], [tb, y2], [x2, y2]]);
       // the label sits on its lane, in one line (lanes are close: two lines would overlap)
       const text = [l.name || l.lines.join(", "), l.type].filter(Boolean).join(" · ");

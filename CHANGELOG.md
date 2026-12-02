@@ -5,6 +5,20 @@ tag (`v2.7.0`) and a release on [PyPI](https://pypi.org/project/useml/#history).
 
 "To do" lists what a version asks of you after `pip install -U "useml[monitor]"`.
 
+## 2.9.5 — 2026-12-02
+
+An opened block drawn as a paper draws it.
+
+- An input of an opened block that was drawn outside it (a tensor named, a slice, a part
+  of a split) keeps its slab, under its name.
+- An output object (a dict) of an opened block lists all its fields, also the ones the
+  block only passes on; those come straight from their input.
+- The arrows that go around the boxes take their lanes in the order of their targets: two
+  of them no longer cross.
+
+To do: `useml monitor deploy` (the page). Nothing to run again: it works on the runs
+already kept.
+
 ## 2.9.4 — 2026-12-02
 
 A Home and a Docs tab in the dashboard; figures closer to a paper's.
