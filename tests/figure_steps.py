@@ -104,3 +104,47 @@ if torch is not None:
     def pooled():
         model = Wrapper()
         return {"y": float(model(torch.randn(3, 6)).sum().detach())}
+
+
+# ── a stage that returns several outputs, a tensor named, the truth ──
+if torch is not None:
+    @block("scorer", role="head")
+    class Scorer(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.lin = nn.Linear(4, 5)
+
+        def forward(self, h):
+            return self.lin(h).softmax(-1)
+
+    @block("projector", role="head")
+    class Projector(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.lin = nn.Linear(4, 4)
+
+        def forward(self, kept):
+            e = self.lin(kept)
+            return e, e.norm(dim=-1)
+
+    @block("stage", outputs=("scores", "kept", "embedding", "size"), methods=("__call__",))
+    class Stage:
+        def __init__(self):
+            self.scorer, self.head = Scorer(), Projector()
+
+        def __call__(self, h):
+            scores = self.scorer(h)
+            kept = scores[..., :-1]
+            embedding, size = self.head(kept)
+            return scores, kept, embedding, size
+
+    @block("reader", role="encoder")
+    def reader(x):
+        return x * 2
+
+    def stages():
+        x = useml.figure.tensor(reader(torch.randn(3, 4)), "Z")
+        out = Stage()(x)
+        useml.example(input={"x": np.zeros((2, 2))}, output={"found": np.ones((2, 2))},
+                      truth={"true": np.ones((2, 2))})
+        return {"n": int(out[2].shape[-1])}

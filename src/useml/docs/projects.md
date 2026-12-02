@@ -279,6 +279,16 @@ decoder and head." The arrow stays drawn into a block that takes nothing else: t
 processes it. "all inputs" draws every arrow. `@block(hidden=("mask",))` leaves an
 argument out of one block's arrows, whatever the count; it goes in the note too.
 
+**Several values at once are one object.** When a block gives several values to the same
+block, one arrow carries them, with a small box listing their names. An output made of
+several fields (a dict such as a graph: nodes, edges, labels) is drawn as one object, its
+fields in rows; each arrow comes into the row of its field.
+
+**No arrow crosses a box.** An arrow that skips a column goes around in a lane above or
+below. An arrow that goes back to a block on its left (a value given back, a loop) goes
+around over the top. Inside a box, an arrow between two small boxes that are not
+neighbours goes under the others.
+
 Nothing is needed for a first figure. Five options of `block` make it say more:
 
 ```python
@@ -336,7 +346,8 @@ class Reader(nn.Module):
 - `figure=False`: the block is left out of the figure (a small helper), but is still
   recorded.
 - `hidden=("mask",)`: these arguments of the block are not drawn as arrows into it; a
-  note under the figure names them. The arrows are still recorded.
+  note under the figure names them. The arrows are still recorded. When the block is
+  opened (its inside drawn), they stay hidden there too.
 
 **An example from the step.** A block's arguments do not always hold what is worth
 showing: the true answer, for instance, is often not an argument of the model. Call
@@ -353,7 +364,22 @@ def evaluate(model, data):
 ```
 
 Each side is a dict of fields, shown like the previews above. This example wins over the
-blocks' own at the ends of the figure. Only its first call in a step counts.
+blocks' own at the ends of the figure. Only its first call in a step counts. A field goes
+to the input (output) of the same name; the others go to the first input drawn: not one
+that is hidden, and not a mask or a number (the photo goes to the image, not to the mask).
+It shows the ends of the step: the whole step, or the model that holds it all. When an
+inner block is opened, the figure shows that block's own example, if it has one.
+
+**The task: the ground truth.** To say what the model must give, add `truth=`: it is
+drawn under the outputs, outside the model's frame, with a dashed line "should match".
+For a segmentation: the photo on the left, the predicted segments on the right, the true
+segments under them.
+
+```python
+useml.example(input={"photo": photo},
+              output={"segments found": painted(photo, found)},
+              truth={"true segments": painted(photo, true)})
+```
 
 **Following the data between blocks.** useml follows a value by its identity: the
 object a block returned is the one another block receives. Three cases are followed too:
@@ -362,7 +388,10 @@ object a block returned is the one another block receives. Three cases are follo
   `collate([prepare(x) for x in batch])` draws `prepare → collate`;
 - a dict (or a tuple) a block returns, made of what its inner blocks returned:
   `return {"hidden": h, "score": self.scorer(h)}` draws `encoder → prediction` labelled
-  `hidden` and `scorer → prediction` labelled `score`. These are not outputs of their own;
+  `hidden` and `scorer → prediction` labelled `score`. These are not outputs of their own.
+  With `outputs=("scores", "kept", "embedding")` and
+  `return scores, scores[..., :-1], embedding`, each output is drawn from what made it
+  inside (the scorer, the slice, the head);
 - a value taken out of that dict later (`prediction["score"]`) comes from the block that
   returned the dict.
 
@@ -405,13 +434,24 @@ value as the plain code) and names the operation for the figure:
 | `useml.figure.regions(image, left=(0, 0, 112, 224), right=(112, 0, 224, 224))` | crops these boxes (pixels, or fractions between 0 and 1) | the real image with the boxes framed, one colour per region |
 | `useml.figure.op("cosine", {"query": q, "document": d}, (q * d).sum(-1))` | nothing: names an operation already done | a small labelled pill |
 
+One more draws a value, not an operation:
+
+| function | does | drawn as |
+|---|---|---|
+| `useml.figure.tensor(z, "Z")` | nothing: returns `z` itself | a slab named `Z`, with its shape; the arrows to the blocks that use `z` leave from it |
+
+Use `tensor` for what a paper draws as a tensor (the latent `Z`, the tokens) when the code
+neither cuts nor glues it: `split` or `stack` would draw an operation the code does not
+do. What is done to `z` afterwards (a slice, a pool) starts from the slab.
+
 They take a PyTorch tensor or a numpy array (`regions` also a PIL image). `name=` gives
 the operation a title in the figure. `regions` keeps the image as an example (like
 `example=True` on a block): it leaves the machine only with the share group "examples".
 
 **Seen without writing anything (PyTorch).** While a step traces its first block calls,
 useml watches the PyTorch operations made on what a block returned. It draws the glue: a
-slice (`z[:, :64]`, drawn with the part taken coloured), a `split` or `chunk`, a `cat` or
+slice (`z[:, :64]`, `z[..., :-1]`: the part kept coloured, the part left grey, "keeps 8
+of 9" under it), a `split` or `chunk`, a `cat` or
 `stack`, a mean or a max over a dimension (a pool), `a + b` or `a * b` between two blocks'
 outputs (a residual ⊕, a gate ⊗), a `matmul` or `einsum` between two of them, and any
 function of two blocks' outputs (`cosine_similarity`). It keeps an operation only when its

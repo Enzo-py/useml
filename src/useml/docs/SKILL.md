@@ -77,9 +77,12 @@ becomes on the way. It is one of the main things useml is for: do it well. Full 
      when the same weights are applied again.
    - An agent's tools: `tools={"search": "finds documents"}` on the block that calls them,
      or `@useml.block("search", role="tool")` on each tool function it calls.
-   - Real data at the ends: `example=True` on the block that wraps the model; for the
-     truth next to the prediction, `useml.example(input=…, output={"predicted": …,
-     "truth": …})` in the step.
+   - `outputs=("scores", "embedding")` for a tuple: each output is then drawn from
+     the inner block (or slice) that made it.
+   - Real data at the ends: `example=True` on the block that wraps the model, or
+     `useml.example(input={"photo": …}, output={"predicted": …})` in the step. Add
+     `truth={"true segments": …}` to show the task: the ground truth is drawn under the
+     outputs, outside the model.
 3. **Draw what happens between the blocks** with `useml.figure`. Each function returns
    the same value as the plain code:
 
@@ -96,7 +99,10 @@ becomes on the way. It is one of the main things useml is for: do it well. Full 
    ```
 
    Also `useml.figure.op("cosine", {"query": q, "document": d}, score)` for any other
-   step. With PyTorch, useml already sees slices, split/chunk, cat/stack, mean/max over a
+   step, and `z = useml.figure.tensor(self.encoder(image), "Z")` to draw a value as a
+   tensor (a slab named Z, its shape) that the arrows leave from. Never `split` or
+   `stack` a value only to draw it: the figure would show an operation the code does not
+   do; `tensor` draws it as it is. With PyTorch, useml already sees slices, split/chunk, cat/stack, mean/max over a
    dim, and `+`, `*`, matmul between two blocks' outputs. Use these functions when the
    figure should name them (`pose` / `shape`), for numpy code, and always for image
    regions.

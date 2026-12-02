@@ -176,8 +176,9 @@ exp.bundle(name, destination=None, data="auto", checkpoints=False, archive=False
 
 @useml.block(name=None, doc=None, outputs=None, methods=None,
              role=None, tools=None, repeat=None, shared=False, example=None, figure=True, hidden=())
-useml.example(input=None, output=None)          # in a step: the ends of its figure (projects.md)
+useml.example(input=None, output=None, truth=None)   # in a step: the ends of its figure; truth under the outputs
 # between the blocks, drawn in the figure; each returns what the plain code returns
+useml.figure.tensor(x, name, doc=None)                               # -> x itself, drawn as a slab named `name`
 useml.figure.split(x, sizes, dim=-1, names=None, name=None)          # -> tuple of parts
 useml.figure.pool(x, how="mean", dim=1, name=None)                    # mean|max|sum|min|first|last
 useml.figure.concat(xs, dim=-1, names=None, name=None, stack=False)   # xs: list or {name: value}

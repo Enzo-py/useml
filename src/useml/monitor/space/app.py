@@ -631,6 +631,56 @@ async def agent_push(request: Request):
     return {"ok": True, "history": bool(_history["where"]), "stored": stored}
 
 
+# ── the documentation: one copy, the package's docs folder ────────────────────
+# The Space holds the copy deploy sent next to app.py; `useml monitor serve` reads the
+# installed package itself.
+
+def _docs_folder() -> Path | None:
+    for folder in (HERE / "docs", HERE.parent.parent / "docs"):
+        if folder.is_dir():
+            return folder
+    return None
+
+
+def _doc_files() -> dict:
+    """name -> file, in reading order: index first, then the pages in the order index.md
+    links them, then the others."""
+    folder = _docs_folder()
+    if folder is None:
+        return {}
+    files = {path.stem: path for path in sorted(folder.glob("*.md"))}
+    order = ["index"]
+    if "index" in files:
+        order += re.findall(r"\]\(([\w-]+)\.md", files["index"].read_text(encoding="utf-8"))
+    ranked = [name for name in dict.fromkeys(order) if name in files]
+    return {name: files[name] for name in ranked + [n for n in files if n not in ranked]}
+
+
+def _doc_title(path: Path) -> str:
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith("# "):
+            return line[2:].strip()
+    return path.stem
+
+
+@app.get("/api/docs")
+async def docs(request: Request):
+    """The pages of the useml documentation: name and title."""
+    _require(_browser_allowed(request))
+    return {"docs": [{"name": name, "title": _doc_title(path)}
+                     for name, path in _doc_files().items()]}
+
+
+@app.get("/api/doc")
+async def doc(request: Request, name: str):
+    """One page of the documentation, as markdown. Only names of files present."""
+    _require(_browser_allowed(request))
+    path = _doc_files().get(name)
+    if path is None:
+        raise HTTPException(404, "no such page")
+    return {"name": name, "title": _doc_title(path), "text": path.read_text(encoding="utf-8")}
+
+
 @app.get("/healthz")
 async def health():
     return {"ok": True, "machines": len(_machines)}

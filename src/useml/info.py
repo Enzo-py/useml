@@ -928,6 +928,8 @@ def op_text(block: dict) -> str:
         return f"slice {p.get('index', '')}"
     if kind == "regions":
         return "regions " + ", ".join(f"{k} {tuple(v)}" for k, v in (p.get("boxes") or {}).items())
+    if kind == "tensor":
+        return "tensor " + "×".join(str(d) for d in p.get("shape") or [])
     return kind
 
 

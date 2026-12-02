@@ -229,6 +229,53 @@
   .crumbs a { color: var(--accent); text-decoration: none; }
   .page-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
   .page-head h1 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -.02em; }
+
+  /* home: a summary that leads to the other tabs */
+  .home-grid { display: grid; gap: 26px; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: start; }
+  .home-grid > section { min-width: 0; }
+  .more { font-size: 13px; color: var(--accent); text-decoration: none; font-weight: 500; text-transform: none; letter-spacing: 0; margin-left: auto; }
+  .more:hover { text-decoration: underline; }
+  .list { display: grid; }
+  .list .row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 10px 14px;
+               border-bottom: 1px solid var(--line); cursor: pointer; text-decoration: none; color: inherit; }
+  .list .row:last-child { border-bottom: 0; }
+  .list .row:hover { background: var(--surface-2); }
+  .list .row .why { grid-column: 2 / -1; }
+  .list .empty { padding: 14px; color: var(--muted); font-size: 14px; }
+  .mini-machine { padding: 12px 14px; display: grid; gap: 8px; cursor: pointer; }
+  .mini-machine:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
+  .mini-machine .head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .mini-machine .title { font-weight: 650; flex: 1; }
+  .mini-machine .line { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); }
+  .home-machines { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); }
+
+  /* docs: the package's markdown pages, read as they are */
+  .docs-layout { display: grid; gap: 24px; grid-template-columns: 210px minmax(0, 1fr); align-items: start; }
+  .docs-nav { position: sticky; top: 70px; display: grid; gap: 1px; font-size: 14px; }
+  .docs-nav a { padding: 5px 10px; border-radius: 7px; color: var(--muted); text-decoration: none; }
+  .docs-nav a:hover { background: var(--surface-2); color: var(--text); }
+  .docs-nav a.on { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: var(--shadow); }
+  .md { padding: 22px 28px 28px; font-size: 15px; line-height: 1.6; max-width: 880px; overflow-wrap: break-word; }
+  .md h1 { font-size: 26px; letter-spacing: -.02em; margin: 0 0 14px; }
+  .md h2 { font-size: 19px; margin: 30px 0 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .md h3 { font-size: 16px; margin: 22px 0 8px; }
+  .md h4 { font-size: 15px; margin: 18px 0 6px; }
+  .md h1, .md h2, .md h3, .md h4 { scroll-margin-top: 70px; }
+  .md p, .md ul, .md ol, .md blockquote { margin: 0 0 12px; }
+  .md ul, .md ol { padding-left: 24px; }
+  .md li > ul, .md li > ol { margin: 4px 0 0; }
+  .md li + li { margin-top: 3px; }
+  .md code { font-size: .88em; background: var(--surface-2); padding: 1px 5px; border-radius: 5px; }
+  .md pre { margin: 0 0 14px; max-height: none; font-size: 13px; line-height: 1.5; }
+  .md pre code { background: none; padding: 0; font-size: inherit; }
+  .md a { color: var(--accent); }
+  .md blockquote { border-left: 3px solid var(--line); padding-left: 12px; color: var(--muted); }
+  .md .table-scroll { overflow-x: auto; margin: 0 0 14px; }
+  .md table { font-size: 14px; }
+  .md th, .md td { padding: 6px 10px; border: 1px solid var(--line); vertical-align: top; }
+  .md th { text-transform: none; letter-spacing: 0; color: var(--text); background: var(--surface-2); }
+  @media (max-width: 900px) { .home-grid, .docs-layout { grid-template-columns: minmax(0, 1fr); }
+    .docs-nav { position: static; display: flex; flex-wrap: wrap; } .md { padding: 16px; } }
   .lead { margin: -14px 0 0; color: var(--muted); max-width: 760px; }
   .focus-tag { display: inline-flex; gap: 4px; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 600;
                background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
@@ -570,7 +617,7 @@
 <header>
   <div class="bar-inner">
     <div class="brand"><span class="logo"><svg viewBox="0 0 32 32"><path d="M7 20l5-6 5 4 8-9" fill="none" stroke="white" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>useml <span class="muted">monitor</span></div>
-    <nav class="views" id="views"><a href="#/" data-view="live">Live</a><a href="#/projects" data-view="projects">Projects</a></nav>
+    <nav class="views" id="views"><a href="#/" data-view="home">Home</a><a href="#/live" data-view="live">Live</a><a href="#/projects" data-view="projects">Projects</a><a href="#/docs" data-view="docs">Docs</a></nav>
     <div class="live" id="live"><span class="dot"></span><span id="liveText">connecting…</span></div>
     <div class="spacer"></div>
     <select class="select" id="interval" title="Automatic refresh" aria-label="Automatic refresh">
@@ -966,10 +1013,8 @@ function machineCard(machine, all) {
   if (Array.isArray(info.load)) res.append(el("div", {class: "line"}, el("span", {}, "Load"), el("span", {}, info.load.map((v) => v.toFixed(1)).join(" · "))));
   if (res.childElementCount) card.append(res);
   const actions = el("div", {class: "actions"});
-  if (machine.snapshot.has_setup || machine.snapshot.setup) {
-    const health = machine.snapshot.health || {};
-    const label = health.fail ? `✕ ${health.fail} to fix` : health.warn ? `! ${health.warn} to look at` : "✓ setup OK";
-    const tone = health.fail ? "fail" : health.warn ? "warn" : "ok";
+  if (hasSetup(machine)) {
+    const {label, tone} = setupHealth(machine);
     actions.append(el("button", {class: `btn small health health-${tone}`, title: "useml on this machine: health, state and settings",
       onclick: () => go(`#/setup/${encodeURIComponent(machine.alias)}`)}, `useml setup · ${label}`));
   }
@@ -977,6 +1022,12 @@ function machineCard(machine, all) {
     onclick: async () => { await post("api/forget", {machine: machine.alias}).catch(() => null); tick(false); }}, "Forget"));
   if (actions.childElementCount) card.append(actions);
   return card;
+}
+function hasSetup(machine) { return !!(machine.snapshot.has_setup || machine.snapshot.setup); }
+function setupHealth(machine) {
+  const health = machine.snapshot.health || {};
+  return {label: health.fail ? `✕ ${health.fail} to fix` : health.warn ? `! ${health.warn} to look at` : "✓ setup OK",
+          tone: health.fail ? "fail" : health.warn ? "warn" : "ok"};
 }
 function finishRename(machine, value) {
   if (renaming !== machine.alias) return;
@@ -1054,7 +1105,7 @@ function readRoute() {
   else if (parts[0] === "setup" && parts[1]) route = {kind: "setup", alias: parts[1]};
   else if (parts[0] === "run" && parts[2]) {
     route = {kind: "run", project: parts[1], id: parts[2]};
-    if (view.kind === "live") setView({kind: "project", name: parts[1]});
+    if (!PROJECT_KINDS.includes(view.kind)) setView({kind: "project", name: parts[1]});
   } else if (parts[0] === "phase" && parts[2]) {
     route = null;
     setView({kind: "phase", name: parts[1], phase: parts[2]});
@@ -1063,12 +1114,14 @@ function readRoute() {
     setView({kind: "bench", name: parts[1], bench: parts.slice(2).join("/")});
   } else if (parts[0] === "new" && parts[1]) {
     route = {kind: "new", project: parts[1], what: parts[2] || "method"};
-    if (view.kind === "live") setView({kind: "project", name: parts[1]});
+    if (!PROJECT_KINDS.includes(view.kind)) setView({kind: "project", name: parts[1]});
   } else {
     route = null;
     if (parts[0] === "projects" && parts[1]) setView(parts[2] ? {kind: "method", name: parts[1], method: parts.slice(2).join("/")} : {kind: "project", name: parts[1]});
     else if (parts[0] === "projects") setView({kind: "projects"});
-    else setView({kind: "live"});
+    else if (parts[0] === "live") setView({kind: "live"});
+    else if (parts[0] === "docs") setView({kind: "docs", page: parts[1] || "index", anchor: parts[2] || null});
+    else setView({kind: "home"});
   }
   if (JSON.stringify(route) !== previous) activeTab = "overview";
   const open = !!route;
@@ -1355,7 +1408,9 @@ function toast(message, command) {
 //            overrides, a dataset, a tag.
 //   result   a number a run produced (JSON outputs, last / best value of each curve).
 //   version  the code of the steps; two runs of one version differ only by their factors.
-let view = {kind: "live"};
+let view = {kind: "home"};
+const PROJECT_KINDS = ["project", "method", "bench", "phase"];
+function tabOf(kind) { return ["home", "live", "docs"].includes(kind) ? kind : "projects"; }
 let projectsList = null, projectPage = null, projectsLoaded = 0, projectsError = null;
 let flipped = prefs.get("flipped", {});            // result key -> true: lower is better ⇄ higher
 let primaries = prefs.get("primary", {});          // project -> result key
@@ -1368,12 +1423,10 @@ function setView(next) {
   view = next;
   $("liveView").hidden = view.kind !== "live";
   $("projectsView").hidden = view.kind === "live";
-  for (const link of document.querySelectorAll("#views a")) {
-    link.classList.toggle("on", (link.dataset.view === "live") === (view.kind === "live"));
-  }
+  for (const link of document.querySelectorAll("#views a")) link.classList.toggle("on", link.dataset.view === tabOf(view.kind));
   if (changed) {
     mapState = {...mapState, sort: null, reference: null, cell: null, curve: null, all: false};
-    window.scrollTo(0, 0);
+    if (!(view.kind === "docs" && view.anchor)) window.scrollTo(0, 0);
     if (view.kind !== "live") loadProjectsView();
   }
 }
@@ -1383,6 +1436,8 @@ function viewHash() {
   if (view.kind === "method") return `#/projects/${encodeURIComponent(view.name)}/${encodeURIComponent(view.method)}`;
   if (view.kind === "bench") return `#/bench/${encodeURIComponent(view.name)}/${encodeURIComponent(view.bench)}`;
   if (view.kind === "phase") return `#/phase/${encodeURIComponent(view.name)}/${view.phase}`;
+  if (view.kind === "live") return "#/live";
+  if (view.kind === "docs") return `#/docs/${encodeURIComponent(view.page)}${view.anchor ? `/${encodeURIComponent(view.anchor)}` : ""}`;
   return "#/";
 }
 let projectLoading = null;                          // {name, promise}: one request at a time
@@ -1396,8 +1451,9 @@ async function loadProject(name) {
 }
 async function loadProjectsView() {
   try {
-    if (view.kind === "projects") { projectsList = await call("api/projects"); projectsLoaded = Date.now(); }
-    else if (["project", "method", "bench", "phase"].includes(view.kind)) await loadProject(view.name);
+    if (view.kind === "projects" || view.kind === "home") { projectsList = await call("api/projects"); projectsLoaded = Date.now(); }
+    else if (PROJECT_KINDS.includes(view.kind)) await loadProject(view.name);
+    else if (view.kind === "docs") await loadDoc(view.page);
     projectsError = null;
   } catch (error) { projectsError = error.message; }
   renderProjectsView();
@@ -1601,8 +1657,11 @@ function association(runs, factor, result) {
 function renderProjectsView() {
   const root = $("projectsView");
   if (view.kind === "live") return;
-  if (projectsError) { root.replaceChildren(el("div", {class: "card onboard"}, el("h3", {}, "Cannot load"), el("div", {class: "muted"}, projectsError))); return; }
+  if (view.kind !== "docs") docsShown = null;
+  if (view.kind === "home") return renderHome(root);              // the machines need no request
+  if (projectsError) { docsShown = null; root.replaceChildren(el("div", {class: "card onboard"}, el("h3", {}, "Cannot load"), el("div", {class: "muted"}, projectsError))); return; }
   if (view.kind === "projects") return renderProjectList(root);
+  if (view.kind === "docs") return renderDocs(root);
   if (!projectPage || projectPage.project.name !== view.name) { root.replaceChildren(el("div", {class: "loading"}, "Loading…")); return; }
   if (view.kind === "project") renderProject(root);
   else if (view.kind === "bench") renderBench(root);
@@ -1672,6 +1731,223 @@ function renderProjectList(root) {
     el("div", {class: "where"}, p.focus ? el("span", {}, "working on ", el("b", {}, p.focus)) : null,
        el("span", {}, `${p.methods} methods`), el("span", {}, `${p.runs} runs`),
        p.last ? el("span", {}, `last ${ago(Date.now() / 1000 - p.last)}`) : null)))));
+}
+// ── home: the latest projects, the runs that need attention, the machines ───
+const HOME_PROJECTS = 3, HOME_PROBLEMS = 6;
+function renderHome(root) {
+  const all = state ? items() : [];
+  const machines = state?.machines || [];
+  const online = machines.filter((m) => m.polled_age <= SILENT_AFTER).length;
+  const running = all.filter((i) => i.status === "running").length;
+  const problems = all.filter((i) => PROBLEM.has(i.status))
+    .sort((a, b) => (a.updated ?? 1e12) - (b.updated ?? 1e12));
+  const head = el("div", {class: "page-head"}, el("h1", {}, "Home"),
+    state ? el("span", {class: "muted small"}, `${running} running · ${problems.length} need attention · ${online}/${machines.length} machines online`) : null);
+  const more = (href, text) => el("a", {class: "more", href}, text);
+
+  const projects = (projectsList?.projects || []).slice().sort((a, b) => (b.last || 0) - (a.last || 0)).slice(0, HOME_PROJECTS);
+  const projectRows = projects.map((p) => el("a", {class: "row", href: `#/projects/${encodeURIComponent(p.name)}`},
+    p.running ? pill("running") : el("span", {class: "dot", style: {background: "var(--idle)"}}),
+    el("div", {class: "ellipsis"}, el("b", {}, p.name),
+      el("div", {class: "small muted ellipsis"}, [p.focus ? `working on ${p.focus}` : null, `${p.methods} methods`, `${p.runs} runs`].filter(Boolean).join(" · "))),
+    el("span", {class: "small muted"}, p.last ? ago(Date.now() / 1000 - p.last) : "")));
+  const projectsSection = el("section", {},
+    el("h2", {}, "Latest projects", (projectsList?.projects || []).length > HOME_PROJECTS ? el("span", {class: "count"}, String(projectsList.projects.length)) : null, more("#/projects", "All projects →")),
+    el("div", {class: "card list"}, projectRows.length ? projectRows
+      : el("div", {class: "empty"}, projectsError ? `Cannot load the projects: ${projectsError}`
+        : projectsList ? ["No project yet. ", el("a", {href: "#/docs/projects"}, "How to declare one")] : "Loading…")));
+
+  const problemRows = problems.slice(0, HOME_PROBLEMS).map((i) => {
+    const error = i.experience.error || {};
+    const why = error.meaning || (error.message || "").trim().split("\n").pop();
+    return el("a", {class: "row", href: `#/exp/${encodeURIComponent(i.machine.alias)}/${encodeURIComponent(i.experience.name)}`},
+      pill(i.status),
+      el("div", {class: "ellipsis"}, el("b", {}, i.experience.name), el("span", {class: "small muted"}, ` · ${machineName(i.machine)}`)),
+      el("span", {class: "small muted"}, ago(i.updated)),
+      i.status === "silent" ? el("div", {class: "why small", style: {color: "var(--warn)"}}, "The machine stopped answering while it ran.")
+        : why ? el("div", {class: "why small ellipsis", title: why}, why) : null);
+  });
+  const problemsSection = el("section", {},
+    el("h2", {}, "Need attention", problems.length ? el("span", {class: "count"}, String(problems.length)) : null,
+      problems.length > HOME_PROBLEMS ? el("a", {class: "more", href: "#/live", onclick: () => setFilter("problems")}, "All in Live →") : null),
+    el("div", {class: "card list"}, problemRows.length ? problemRows
+      : el("div", {class: "empty"}, state ? "Nothing needs attention." : "Loading…")));
+
+  const machineCards = machines.map((machine) => {
+    const info = machine.snapshot.machine || {};
+    const silent = machine.polled_age > SILENT_AFTER;
+    const runningHere = all.filter((i) => i.machine === machine && i.status === "running").length;
+    const gpus = info.gpus || [];
+    const card = el("a", {class: "card mini-machine", style: {color: "inherit", textDecoration: "none"},
+      href: hasSetup(machine) ? `#/setup/${encodeURIComponent(machine.alias)}` : "#/live", title: hasSetup(machine) ? "useml on this machine" : "Live view"},
+      el("div", {class: "head"}, el("span", {class: "dot", style: {background: silent ? "var(--warn)" : "var(--ok)"}}),
+        el("span", {class: "title ellipsis"}, machineName(machine)),
+        el("span", {class: "small muted"}, silent ? `no signal · ${ago(machine.polled_age)}` : `${runningHere} running`)));
+    for (const gpu of gpus.slice(0, 4)) {
+      const fraction = gpu.mem_total ? gpu.mem_used / gpu.mem_total : 0;
+      card.append(el("div", {}, el("div", {class: "line"}, el("span", {}, `GPU ${gpu.index}`), el("span", {}, `${gpu.util}% · ${bytes(gpu.mem_used)} / ${bytes(gpu.mem_total)}`)), meter(fraction, load(fraction))));
+    }
+    if (gpus.length > 4) card.append(el("div", {class: "line"}, `+ ${gpus.length - 4} GPUs`));
+    if (!gpus.length && info.ram?.total) {
+      const fraction = 1 - info.ram.available / info.ram.total;
+      card.append(el("div", {}, el("div", {class: "line"}, el("span", {}, "RAM"), el("span", {}, `${Math.round(fraction * 100)}%`)), meter(fraction, load(fraction))));
+    }
+    if (hasSetup(machine)) {
+      const {label, tone} = setupHealth(machine);
+      card.append(el("div", {class: `small health-${tone}`}, label));
+    }
+    return card;
+  });
+  const machinesSection = el("section", {},
+    el("h2", {}, "Machines", machines.length ? el("span", {class: "count"}, String(machines.length)) : null, more("#/live", "Live →")),
+    machineCards.length ? el("div", {class: "home-machines"}, machineCards)
+      : el("div", {class: "card list"}, el("div", {class: "empty"}, state ? ["No machine yet. ", el("a", {href: "#/docs/monitor"}, "Connect a first machine")] : "Loading…")));
+
+  root.replaceChildren(head, el("div", {class: "home-grid"}, el("div", {class: "stack"}, problemsSection, projectsSection), machinesSection));
+}
+
+// ── docs: the package's markdown, one copy, turned into HTML here ───────────
+let docsList = null, docPages = {}, docsShown = null;
+async function loadDoc(page) {
+  if (!docsList) docsList = (await call("api/docs")).docs;
+  if (!docPages[page] && docsList.some((d) => d.name === page)) docPages[page] = await call(`api/doc?name=${encodeURIComponent(page)}`);
+}
+function renderDocs(root) {
+  if (!docsList) { root.replaceChildren(el("div", {class: "loading"}, "Loading…")); return; }
+  const page = docPages[view.page];
+  const key = `${view.page}#${view.anchor || ""}`;
+  if (docsShown === key) return;                   // a refresh: the page is already there
+  const samePage = docsShown && docsShown.split("#")[0] === view.page && page;
+  docsShown = key;
+  if (!samePage) {
+    const nav = el("nav", {class: "docs-nav", "aria-label": "Documentation pages"}, docsList.map((d) =>
+      el("a", {href: `#/docs/${encodeURIComponent(d.name)}`, class: d.name === view.page ? "on" : null}, d.name === "index" ? "Overview" : d.title.replace(/`/g, ""))));
+    const body = el("article", {class: "card md"});
+    if (page) body.innerHTML = mdToHtml(page.text, view.page);
+    else body.append(el("p", {}, `No page named “${view.page}”. `), el("a", {href: "#/docs"}, "Back to the overview"));
+    root.replaceChildren(el("div", {class: "docs-layout"}, nav, body));
+  }
+  const target = view.anchor && document.getElementById(`doc-${view.anchor}`);
+  if (target) target.scrollIntoView({block: "start"});
+  else if (!samePage) window.scrollTo(0, 0);
+}
+
+// A small markdown reader for the docs: headings, paragraphs, lists (nested), fenced
+// code, tables, quotes, rules, and inline code, bold, links. Everything is escaped.
+function escapeHtml(text) {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function docSlug(text) {
+  // As GitHub does: lower case, punctuation dropped, spaces to dashes.
+  return text.replace(/`/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").toLowerCase()
+    .replace(/[^\p{L}\p{N} _-]/gu, "").trim().replace(/ /g, "-");
+}
+function docHref(href, page) {
+  if (/^https?:\/\//.test(href)) return {href, external: true};
+  const m = href.match(/^(?:\.\/)?([\w-]+)\.md(?:#(.*))?$/) || href.match(/^#(.*)$/);
+  if (!m) return null;
+  const [name, anchor] = m.length === 3 ? [m[1], m[2]] : [page, m[1]];
+  return {href: `#/docs/${encodeURIComponent(name)}${anchor ? `/${encodeURIComponent(anchor)}` : ""}`};
+}
+function mdInline(text, page) {
+  const codes = [];
+  let out = text.replace(/(`+)([\s\S]*?[^`])\1(?!`)/g, (_, ticks, code) => `\u0000${codes.push(code.trim()) - 1}\u0000`);
+  out = escapeHtml(out);
+  out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (whole, label, href) => {
+    const target = docHref(href.replace(/&amp;/g, "&"), page);
+    if (!target) return label;
+    return `<a href="${escapeHtml(target.href)}"${target.external ? ' target="_blank" rel="noopener noreferrer"' : ""}>${label}</a>`;
+  });
+  out = out.replace(/(^|[^\w])(https?:\/\/[^\s<)]+[^\s<).,;:])/g, '$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
+  out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  return out.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${escapeHtml(codes[+i])}</code>`);
+}
+function mdToHtml(text, page) {
+  let lines = text.replace(/\r/g, "").split("\n");
+  if (lines[0] === "---") {                              // front matter (SKILL.md): not shown
+    const end = lines.indexOf("---", 1);
+    if (end > 0) lines = lines.slice(end + 1);
+  }
+  return mdBlocks(lines, {page, ids: new Map()});
+}
+const LIST_ITEM = /^(\s*)([-*+]|\d+[.)])(\s+)(.*)$/;
+function startsBlock(line) {
+  return /^\s*(#{1,6}\s|```|~~~|>|\|)/.test(line) || LIST_ITEM.test(line) || /^\s*(-{3,}|\*{3,})\s*$/.test(line);
+}
+function mdBlocks(lines, ctx) {
+  const html = [], inline = (t) => mdInline(t, ctx.page);
+  let i = 0, m;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (!line.trim()) { i++; continue; }
+    if ((m = line.match(/^(\s*)(```+|~~~+)/))) {                     // fenced code
+      const body = [];
+      for (i++; i < lines.length && !lines[i].trim().startsWith(m[2]); i++) body.push(lines[i].slice(Math.min(m[1].length, lines[i].match(/^\s*/)[0].length)));
+      i++;
+      html.push(`<pre><code>${escapeHtml(body.join("\n"))}</code></pre>`);
+    } else if ((m = line.match(/^(#{1,6})\s+(.*?)\s*#*\s*$/))) {     // heading
+      const base = docSlug(m[2]) || "section", n = ctx.ids.get(base) || 0;
+      ctx.ids.set(base, n + 1);
+      const id = n ? `${base}-${n}` : base;
+      html.push(`<h${m[1].length} id="doc-${escapeHtml(id)}">${inline(m[2])}</h${m[1].length}>`);
+      i++;
+    } else if (/^\s*(-{3,}|\*{3,})\s*$/.test(line)) {
+      html.push("<hr>"); i++;
+    } else if (line.trim().startsWith("|") && /^\s*\|?\s*:?-+/.test(lines[i + 1] || "")) {   // table
+      const cells = (row) => row.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|(?=(?:[^`]*`[^`]*`)*[^`]*$)/).map((c) => inline(c.trim().replace(/\\\|/g, "|")));
+      const head = cells(line), rows = [];
+      for (i += 2; i < lines.length && lines[i].trim().startsWith("|"); i++) rows.push(cells(lines[i]));
+      html.push(`<div class="table-scroll"><table><thead><tr>${head.map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>${
+        rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
+    } else if (line.startsWith(">")) {                                 // quote
+      const body = [];
+      for (; i < lines.length && lines[i].startsWith(">"); i++) body.push(lines[i].replace(/^>\s?/, ""));
+      html.push(`<blockquote>${mdBlocks(body, ctx)}</blockquote>`);
+    } else if (LIST_ITEM.test(line)) {
+      i = mdList(lines, i, ctx, html);
+    } else {                                                           // paragraph
+      const body = [line.trim()];
+      for (i++; i < lines.length && lines[i].trim() && !startsBlock(lines[i]); i++) body.push(lines[i].trim());
+      html.push(`<p>${inline(body.join(" "))}</p>`);
+    }
+  }
+  return html.join("\n");
+}
+function mdList(lines, start, ctx, html) {
+  const first = lines[start].match(LIST_ITEM);
+  const indent = first[1].length, ordered = /\d/.test(first[2]);
+  const items = [];
+  let i = start;
+  while (i < lines.length) {
+    const line = lines[i], m = line.match(LIST_ITEM);
+    const lead = line.match(/^\s*/)[0].length;
+    if (m && lead === indent && /\d/.test(m[2]) === ordered) {         // the next item
+      items.push({inner: indent + m[2].length + m[3].length, lines: [m[4]]});
+      i++;
+    } else if (!line.trim()) {                                         // a blank: the list goes on?
+      let j = i + 1;
+      while (j < lines.length && !lines[j].trim()) j++;
+      const next = lines[j] || "", nextLead = next.match(/^\s*/)[0].length, nm = next.match(LIST_ITEM);
+      if (j >= lines.length || !(nextLead > indent || (nm && nextLead === indent && /\d/.test(nm[2]) === ordered))) break;
+      items[items.length - 1].lines.push("");
+      i++;
+    } else if (lead > indent) {                                        // inside the item
+      const item = items[items.length - 1];
+      item.lines.push(line.slice(Math.min(lead, item.inner)));
+      i++;
+    } else if (!m && !startsBlock(line) && items[items.length - 1].lines.at(-1) !== "") {
+      items[items.length - 1].lines.push(line.trim());                 // a wrapped line
+      i++;
+    } else break;
+  }
+  const start1 = ordered ? parseInt(first[2], 10) : 1;
+  html.push(`<${ordered ? "ol" : "ul"}${ordered && start1 !== 1 ? ` start="${start1}"` : ""}>${items.map((item) => {
+    let body = mdBlocks(item.lines, ctx);
+    const loose = item.lines.slice(0, -1).includes("");
+    if (!loose) body = body.replace(/^<p>([\s\S]*?)<\/p>/, "$1");   // a tight item: no paragraph
+    return `<li>${body}</li>`;
+  }).join("")}</${ordered ? "ol" : "ul"}>`);
+  return i;
 }
 function crumbs(...parts) {
   return el("div", {class: "crumbs"}, parts.map((part, i) => [i ? el("span", {class: "faint"}, " / ") : null,
@@ -2623,9 +2899,11 @@ function listed(names, most) {
   const shown = names.length > most ? [...names.slice(0, most - 1), `${names.length - most + 1} more`] : names;
   return shown.length > 1 ? `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}` : shown[0] || "";
 }
-function sharedInputs(edges, blocks, here) {
-  // Removes from `edges` the arrows not drawn; returns the notes [{label, text}].
-  const declared = (e) => (blocks[e.to]?.hidden || []).includes(e.label);
+function sharedInputs(edges, blocks, here, frame = null) {
+  // Removes from `edges` the arrows not drawn; returns the notes [{label, text}]. What the
+  // opened block hides (`hidden=("mask",)`) stays hidden inside it.
+  const declared = (e) => (blocks[e.to]?.hidden || []).includes(e.label) ||
+    (frame !== null && e.from === `input:${e.label}` && (blocks[frame]?.hidden || []).includes(e.label));
   const takers = new Map();
   for (const e of edges) if (e.from.startsWith("input:") && !e.to.startsWith("output:")) {
     if (!takers.has(e.from)) takers.set(e.from, new Set());
@@ -2681,7 +2959,8 @@ function sliceRange(index, shape) {
     const n = shape?.[dim];
     if (!n) return null;
     const at = (t, dflt) => t === "" ? dflt : (Number(t) < 0 ? n + Number(t) : Number(t));
-    return {from: Math.max(0, at(m[1], 0)) / n, to: Math.min(n, at(m[2], n)) / n};
+    const from = Math.max(0, at(m[1], 0)), to = Math.min(n, at(m[2], n));
+    return {from: from / n, to: to / n, kept: Math.max(0, to - from), of: n};
   }
   return null;
 }
@@ -2692,7 +2971,7 @@ function opGlyph(b, name, fields) {
   const colors = {}, inColors = {};
   let outColor = null;
   const caption = (lines) => lines.filter(Boolean);
-  const defaultName = [kind, `${p.how || "mean"} pool`].includes(name.replace(/ #\d+$/, ""));
+  const defaultName = [kind, `${p.how || "mean"} pool`].includes(name.replace(/ #\d+$/, "")) && kind !== "tensor";
   const title = defaultName ? null : name;
   let w, h, body, cap;
   if (OP_SYMBOLS[kind] || ["add", "sub", "mul"].includes(kind)) {
@@ -2710,11 +2989,23 @@ function opGlyph(b, name, fields) {
     cap = caption([`${kind}${p.dim !== undefined ? ` · dim ${p.dim}` : ""}`, sizes.length ? sizes.join(" | ") : null]);
   } else if (kind === "slice") {
     const r = sliceRange(p.index, p.shape);
-    const parts = r ? [{frac: r.from, i: -1}, {frac: r.to - r.from, i: 0}, {frac: 1 - r.to, i: -1}].filter((q) => q.frac > 0.001) : [];
+    // the part kept, coloured; the parts left, grey. Each one at least 15 % wide: one
+    // column of 25 left out is still seen.
+    let parts = r ? [{frac: r.from, i: -1}, {frac: r.to - r.from, i: 0}, {frac: 1 - r.to, i: -1}].filter((q) => q.frac > 0.001) : [];
+    if (parts.length > 1) {
+      parts = parts.map((q) => ({...q, frac: Math.max(q.frac, 0.15)}));
+      const total = parts.reduce((t, q) => t + q.frac, 0);
+      parts = parts.map((q) => ({...q, frac: q.frac / total}));
+    }
     outColor = PART_COLORS[0][1];
     w = 74; h = 46;
     body = (x, y) => slabSvg(x, y, 62, 34, 10, parts);
-    cap = caption([p.index || "slice"]);
+    cap = caption([p.index || "slice", r && r.kept < r.of ? `keeps ${r.kept} of ${r.of}` : null]);
+  } else if (kind === "tensor") {
+    outColor = PART_COLORS[0][1];
+    w = 64; h = 46;
+    body = (x, y) => slabSvg(x, y, 52, 34, 10, [{frac: 1, i: 0}]);
+    cap = caption([(p.shape || []).join("×") || null]);
   } else if (kind === "pool") {
     w = 92; h = 46;
     body = (x, y) => slabSvg(x, y, 40, 34, 10, []) +
@@ -2763,6 +3054,18 @@ function opGlyph(b, name, fields) {
     return parts.join("");
   }};
 }
+function roundedPath(points) {
+  // A line through these points, its corners rounded (an arrow that goes around boxes).
+  const pts = points.filter((p, i) => !i || p[0] !== points[i - 1][0] || p[1] !== points[i - 1][1]);
+  let d = `M${pts[0][0]},${pts[0][1]}`;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [px, py] = pts[i - 1], [cx, cy] = pts[i], [nx, ny] = pts[i + 1];
+    const r = Math.min(10, Math.hypot(cx - px, cy - py) / 2, Math.hypot(nx - cx, ny - cy) / 2);
+    d += ` L${cx - Math.sign(cx - px) * r},${cy - Math.sign(cy - py) * r} Q${cx},${cy} ${cx + Math.sign(nx - cx) * r},${cy + Math.sign(ny - cy) * r}`;
+  }
+  const [lx, ly] = pts[pts.length - 1];
+  return `${d} L${lx},${ly}`;
+}
 function figureSvg(mine, scope, opts, shown, frame = null, sizes = {}) {
   // shown: {"input:x"|"output:y": [example fields]}; frame: the block whose inside this is
   // (drawn around the blocks). Returns {svg, width, height, order}.
@@ -2782,10 +3085,27 @@ function figureSvg(mine, scope, opts, shown, frame = null, sizes = {}) {
     const id = `${e.from}>${e.to}>${e.label}`;
     if (!seenEdge.has(id)) { seenEdge.add(id); edges.push(e); }
   }
-  const notes = opts.technical ? [] : sharedInputs(edges, blocks, here);
+  const notes = opts.technical ? [] : sharedInputs(edges, blocks, here, scope);
+  // Several values from one block to the same block (or output): one arrow, its fields
+  // listed, not one arrow per field drawn over each other.
+  {
+    const byPair = new Map();
+    for (const e of edges.splice(0)) {
+      const key = `${e.from}>${e.to}`;
+      if (!byPair.has(key)) { byPair.set(key, {...e, fields: [e.label]}); edges.push(byPair.get(key)); }
+      else if (!byPair.get(key).fields.includes(e.label)) byPair.get(key).fields.push(e.label);
+    }
+  }
   const nodes = new Map();
   for (const e of edges) for (const id of [e.from, e.to]) if (!nodes.has(id)) nodes.set(id, {id, kind: id.startsWith("input:") ? "input" : id.startsWith("output:") ? "output" : "block", name: id.replace(/^(input|output):/, "")});
   for (const n of here) if (!nodes.has(n)) nodes.set(n, {id: n, kind: "block", name: n});
+  // An output made of several fields (a dict: the graph = nodes, edges, labels…) is one
+  // object: its fields listed in one box, the arrows come into their row.
+  for (const n of nodes.values()) {
+    if (n.kind !== "output") continue;
+    const fields = [...new Set(edges.filter((e) => e.to === n.id).flatMap((e) => e.fields))].filter((f) => f !== n.name);
+    if (fields.length >= 2) n.fields = fields;
+  }
   const level = {};
   for (const id of nodes.keys()) level[id] = 0;
   for (let k = 0; k < nodes.size; k++) for (const e of edges) if (nodes.get(e.to)?.kind !== "input") level[e.to] = Math.max(level[e.to], level[e.from] + 1);
@@ -2798,8 +3118,9 @@ function figureSvg(mine, scope, opts, shown, frame = null, sizes = {}) {
       const fields = opts.example ? (shown[n.id] || []) : [];
       n.visuals = fields.map((f) => ({f, v: figureVisual(f)}));
       const labelW = textWidth(n.name, 12, 600, FIG_MONO);
-      n.w = Math.max(labelW, ...n.visuals.map((x) => x.v.w), 30);
-      n.h = 18 + n.visuals.reduce((s, x) => s + x.v.h + (n.visuals.length > 1 ? 14 : 4) + 2, 0);
+      n.rowsH = n.fields ? n.fields.length * 15 + 6 : 0;
+      n.w = Math.max(labelW, ...n.visuals.map((x) => x.v.w), 30, ...(n.fields || []).map((f) => textWidth(f, 10.5, 500, FIG_MONO) + 16));
+      n.h = 18 + n.rowsH + (n.rowsH ? 6 : 0) + n.visuals.reduce((s, x) => s + x.v.h + (n.visuals.length > 1 ? 14 : 4) + 2, 0);
       n.total = n.h;
       continue;
     }
@@ -2852,12 +3173,21 @@ function figureSvg(mine, scope, opts, shown, frame = null, sizes = {}) {
   const columns = [];
   for (const [id, n] of nodes) (columns[level[id]] ||= []).push(n);
   const cols = columns.filter(Boolean);
-  const labelOf = (e) => ({name: e.from === `input:${e.label}` || e.to === `output:${e.label}` ? "" : e.label || "", type: opts.types ? shortType(e.type) : ""});
+  const labelOf = (e) => {
+    if (e.fields?.length > 1) {
+      // into an object listed (its rows say it), or the names one per line
+      const into = nodes.get(e.to);
+      return {name: "", lines: into?.fields ? [] : e.fields, type: ""};
+    }
+    const named = e.from === `input:${e.label}` || e.to === `output:${e.label}` || nodes.get(e.to)?.fields ||
+      (blocks[e.from]?.op === "tensor" && e.label === e.from) || blocks[e.to]?.op === "tensor";   // the slab says it
+    return {name: named ? "" : e.label || "", lines: [], type: opts.types ? shortType(e.type) : ""};
+  };
   let x = 24, height = 0;
   const colX = [];                 // [left, right] of each column
   cols.forEach((col, i) => {
     const into = edges.filter((e) => col.some((n) => n.id === e.to));
-    const gap = i === 0 ? 0 : Math.max(70, ...into.map((e) => { const l = labelOf(e); return Math.max(textWidth(l.name, 11, 500), textWidth(l.type, 10, 400, FIG_MONO)) + 44; }));
+    const gap = i === 0 ? 0 : Math.max(70, ...into.map((e) => { const l = labelOf(e); return Math.max(textWidth(l.name, 11, 500), textWidth(l.type, 10, 400, FIG_MONO), ...l.lines.map((t) => textWidth(t, 10, 500, FIG_MONO) + 12)) + 44; }));
     x += gap;
     const w = Math.max(...col.map((n) => n.w));
     col.forEach((n) => { n.x = x + (n.kind === "input" ? w - n.w : n.kind === "output" ? 0 : (w - n.w) / 2); n.col = i; });
@@ -2883,10 +3213,15 @@ function figureSvg(mine, scope, opts, shown, frame = null, sizes = {}) {
   for (let at = ends[0]?.id; at && via[at]; at = via[at].from) main.add(via[at]);
   // ── drawing ──
   const out = [];
-  const anchor = (n) => n.kind === "block" ? n.y + n.h / 2 : n.y + (n.visuals.length ? 18 + n.visuals[0].v.h / 2 : 8);
+  const anchor = (n) => n.kind === "block" ? n.y + n.h / 2 : n.fields ? n.y + 18 + n.rowsH / 2 : n.y + (n.visuals.length ? 18 + n.visuals[0].v.h / 2 : 8);
   const incoming = {}, outgoing = {};
   for (const e of edges) { (incoming[e.to] ||= []).push(e); (outgoing[e.from] ||= []).push(e); }
+  const rowY = (n, f) => n.y + 18 + 3 + n.fields.indexOf(f) * 15 + 7.5;
   const spreadY = (n, list, e) => {
+    if (n.fields && e) {                                  // into the row(s) of its field(s)
+      const ys = e.fields.filter((f) => n.fields.includes(f)).map((f) => rowY(n, f));
+      if (ys.length) return (Math.min(...ys) + Math.max(...ys)) / 2;
+    }
     if (n.kind !== "block" || list.length < 2) return anchor(n);
     const k = list.indexOf(e);
     return n.y + n.h * (k + 1) / (list.length + 1);
@@ -2897,8 +3232,18 @@ function figureSvg(mine, scope, opts, shown, frame = null, sizes = {}) {
     const found = new Map(), count = {above: 0, below: 0};
     for (const e of edges) {
       const a = nodes.get(e.from), b = nodes.get(e.to);
-      if (b.col - a.col < 2) continue;
+      if (a === b) continue;
       const y1 = spreadY(a, outgoing[e.from], e), y2 = spreadY(b, incoming[e.to], e);
+      if (b.col <= a.col) {
+        // backwards (a value given back to a block on its left, a loop): never through the
+        // boxes; out to the right, over everything between, down into the target's left
+        const span = [...nodes.values()].filter((n) => n.col >= b.col && n.col <= a.col);
+        const topY = Math.min(...span.map((n) => n.y - (n.above || 0)));
+        const k = count.above++;
+        found.set(e, {side: "above", y: topY - 16 - k * 16, k});
+        continue;
+      }
+      if (b.col - a.col < 2) continue;
       const between = [...nodes.values()].filter((n) => n.col > a.col && n.col < b.col);
       const lo = Math.min(y1, y2) - 8, hi = Math.max(y1, y2) + 8;
       if (!between.some((n) => n.y - (n.above || 0) < hi && n.y + n.total > lo)) continue;   // nothing in the way
@@ -2927,15 +3272,18 @@ function figureSvg(mine, scope, opts, shown, frame = null, sizes = {}) {
     if (lane) {
       // out into the gap after its column, along the lane, down into the gap before the target
       const ta = colX[a.col][1] + 16 + (lane.k % 4) * 6, tb = colX[b.col][0] - 16 - (lane.k % 4) * 6, cy = lane.y;
-      const turn = (fx, fy, tx, ty) => { const r = Math.min(10, Math.abs(ty - fy) / 2); const s = Math.sign(ty - fy) || 1;
-        return `L${tx - r},${fy} Q${tx},${fy} ${tx},${fy + s * r} L${tx},${ty - s * r} Q${tx},${ty} ${tx + r},${ty}`; };
-      d = `M${x1},${y1} ${turn(x1, y1, ta, cy)} ${turn(ta, cy, tb, y2)} L${x2},${y2}`;
+      d = roundedPath([[x1, y1], [ta, y1], [ta, cy], [tb, cy], [tb, y2], [x2, y2]]);
       // the label sits on its lane, in one line (lanes are close: two lines would overlap)
-      const text = [l.name, l.type].filter(Boolean).join(" · ");
+      const text = [l.name || l.lines.join(", "), l.type].filter(Boolean).join(" · ");
       return `<path d="${d}" fill="none" stroke="${isMain ? "#111827" : tint || "#9ca3af"}" stroke-width="${isMain ? 2.2 : 1.3}" marker-end="url(#${isMain ? "fig-main" : tintMarker || "fig-side"})"/>` +
         (text ? `<text x="${(ta + tb) / 2}" y="${cy + 3.5}" font-size="10" font-family="${FIG_MONO}" text-anchor="middle" fill="${isMain ? "#111827" : "#4b5563"}" stroke="#ffffff" stroke-width="5" paint-order="stroke">${esc(text)}</text>` : "");
     }
-    return `<path d="${d}" fill="none" stroke="${isMain ? "#111827" : tint || "#9ca3af"}" stroke-width="${isMain ? 2.2 : 1.3}" marker-end="url(#${isMain ? "fig-main" : tintMarker || "fig-side"})"/>` +
+    // several values at once: a small box of their names on the arrow (one object passed)
+    const boxW = Math.max(0, ...l.lines.map((t) => textWidth(t, 10, 500, FIG_MONO))) + 12, boxH = l.lines.length * 13 + 6;
+    const many = l.lines.length ? `<rect x="${lx - boxW / 2}" y="${ly - boxH / 2}" width="${boxW}" height="${boxH}" rx="4" fill="#ffffff" stroke="${isMain ? "#111827" : "#9ca3af"}"/>` +
+      `<text font-size="10" font-weight="500" font-family="${FIG_MONO}" text-anchor="middle" fill="#374151">` +
+      l.lines.map((t, i) => `<tspan x="${lx}" y="${ly - boxH / 2 + 3 + i * 13 + 10}">${esc(t)}</tspan>`).join("") + `</text>` : "";
+    return `<path d="${d}" fill="none" stroke="${isMain ? "#111827" : tint || "#9ca3af"}" stroke-width="${isMain ? 2.2 : 1.3}" marker-end="url(#${isMain ? "fig-main" : tintMarker || "fig-side"})"/>` + many +
       (l.name ? `<text x="${lx}" y="${ly - (l.type ? 9 : 5)}" font-size="11" font-weight="500" text-anchor="middle" fill="${isMain ? "#111827" : "#4b5563"}" stroke="#ffffff" stroke-width="4" paint-order="stroke">${esc(l.name)}</text>` : "") +
       (l.type ? `<text x="${lx}" y="${ly + 5}" font-size="10" font-family="${FIG_MONO}" text-anchor="middle" fill="#6b7280" stroke="#ffffff" stroke-width="4" paint-order="stroke">${esc(l.type)}</text>` : "");
   });
@@ -2944,6 +3292,15 @@ function figureSvg(mine, scope, opts, shown, frame = null, sizes = {}) {
       const right = n.kind === "input";
       out.push(`<text x="${right ? n.x + n.w : n.x}" y="${n.y + 12}" font-size="12" font-weight="600" font-family="${FIG_MONO}" text-anchor="${right ? "end" : "start"}" fill="#111827">${esc(n.name)}</text>`);
       let y = n.y + 18;
+      if (n.fields) {
+        const rw = Math.max(...n.fields.map((f) => textWidth(f, 10.5, 500, FIG_MONO) + 16));
+        out.push(`<rect x="${n.x}" y="${y}" width="${rw}" height="${n.rowsH}" rx="5" fill="#f9fafb" stroke="#9ca3af"/>`);
+        n.fields.forEach((f, i) => {
+          if (i) out.push(`<path d="M${n.x},${y + 3 + i * 15} L${n.x + rw},${y + 3 + i * 15}" stroke="#e5e7eb"/>`);
+          out.push(`<text x="${n.x + 8}" y="${y + 3 + i * 15 + 11}" font-size="10.5" font-weight="500" font-family="${FIG_MONO}" fill="#374151">${esc(f)}</text>`);
+        });
+        y += n.rowsH + 6;
+      }
       for (const {f, v} of n.visuals) {
         const vx = right ? n.x + n.w - v.w : n.x;
         out.push(v.draw(vx, y));
@@ -2992,12 +3349,13 @@ function figureSvg(mine, scope, opts, shown, frame = null, sizes = {}) {
       const where = {};
       const totalW = n.kidCols.reduce((t, c) => t + Math.max(...c.map((k) => k.w)), 0) + (n.kidCols.length - 1) * 22;
       let kx = n.x + (n.w - totalW) / 2;
-      for (const col of n.kidCols) {
+      const kidsTop = y + 8;
+      for (const [ci, col] of n.kidCols.entries()) {
         const cw = Math.max(...col.map((k) => k.w)), ch = col.length * 32 + (col.length - 1) * 8;
         let ky = y + 8 + (n.kidsH - ch) / 2;
         for (const k of col) {
           const [kf, ks, ki] = roleColors(k.b.role), x0 = kx + (cw - k.w) / 2;
-          where[k.name] = [x0, ky, k.w];
+          where[k.name] = [x0, ky, k.w, ci];
           g.push(`<g data-scope="${esc(k.name)}" style="cursor:pointer"><title>${esc(`${k.name}${k.b.doc ? ` · ${k.b.doc}` : ""}${k.inner ? `\n${k.inner} inside: click to open` : ""}`)}</title>` +
             (k.b.repeat && !k.b.shared ? `<rect x="${x0 + 3}" y="${ky + 3}" width="${k.w}" height="32" rx="7" fill="${kf}" stroke="${ks}" stroke-opacity=".5"/>` : "") +
             `<rect x="${x0}" y="${ky}" width="${k.w}" height="32" rx="7" fill="${kf}" stroke="${ks}"/><text x="${x0 + k.w / 2}" y="${ky + 20}" font-size="11" font-weight="600" text-anchor="middle" fill="${ki}">${esc(k.name)}</text>` +
@@ -3006,11 +3364,16 @@ function figureSvg(mine, scope, opts, shown, frame = null, sizes = {}) {
         }
         kx += cw + 22;
       }
+      let under = 0;
       for (const e of n.inner) {
-        const [ax, ay, aw] = where[e.from], [bx, by] = where[e.to];
+        const [ax, ay, aw, ac] = where[e.from], [bx, by, , bc] = where[e.to];
         if (bx <= ax) continue;
         const x1 = ax + aw + 1, y1 = ay + 16, x2 = bx - 2, y2 = by + 16, m = (x1 + x2) / 2;
-        g.push(`<path d="M${x1},${y1} C${m},${y1} ${m},${y2} ${x2},${y2}" fill="none" stroke="${stroke}" stroke-width="1.1" marker-end="url(#fig-side)"/>`);
+        // over a column of small boxes: under them, never across their names
+        const d = bc - ac >= 2
+          ? roundedPath([[x1, y1], [x1 + 7, y1], [x1 + 7, kidsTop + n.kidsH + 5 + (under % 3) * 4], [x2 - 7, kidsTop + n.kidsH + 5 + (under++ % 3) * 4], [x2 - 7, y2], [x2, y2]])
+          : `M${x1},${y1} C${m},${y1} ${m},${y2} ${x2},${y2}`;
+        g.push(`<path d="${d}" fill="none" stroke="${stroke}" stroke-width="1.1" marker-end="url(#fig-side)"/>`);
       }
     }
     if (n.trayH) {
@@ -3046,6 +3409,26 @@ function figureSvg(mine, scope, opts, shown, frame = null, sizes = {}) {
       (fb.repeat ? `<text x="${x1 - 12}" y="${y0 + 21}" font-size="11" font-weight="700" text-anchor="end" fill="${fs}">×${esc(fb.repeat)}</text>` : "") + `</g>`);
     bottom = Math.max(bottom, y1 + 16);
   }
+  // ── what the task asks for (useml.example(truth=…)): under the outputs, outside the model ──
+  const truth = opts.example ? (shown.truth || []).map((f) => ({f, v: figureVisual(f)})) : [];
+  if (truth.length) {
+    const outs = [...nodes.values()].filter((n) => n.kind === "output");
+    const tx = outs.length ? Math.min(...outs.map((n) => n.x)) : x - 120;
+    const above = outs.length ? Math.max(...outs.map((n) => n.y + n.h)) : bottom - 30;
+    const ty = Math.max(bottom, above + 24) + 22;
+    const ink = "#047857";
+    out.push(`<path d="M${tx + 10},${above + 4} L${tx + 10},${ty - 6}" stroke="${ink}" stroke-width="1.2" stroke-dasharray="4 3"/>` +
+      `<text x="${tx + 16}" y="${(above + ty) / 2 + 3}" font-size="10" font-style="italic" fill="${ink}">should match</text>` +
+      `<text x="${tx}" y="${ty + 12}" font-size="9" font-weight="700" letter-spacing=".08em" fill="${ink}">THE TASK · GROUND TRUTH</text>`);
+    let y = ty + 18, tw = textWidth("THE TASK · GROUND TRUTH", 9, 700) + 10;
+    for (const {f, v} of truth) {
+      out.push(v.draw(tx, y));
+      if (truth.length > 1 || f.name !== "truth") out.push(`<text x="${tx}" y="${y + v.h + 11}" font-size="9" fill="#9ca3af">${esc(f.name)}</text>`);
+      y += v.h + 16; tw = Math.max(tw, v.w);
+    }
+    bottom = y + 4;
+    width = Math.max(width, tx + tw + 24);
+  }
   // ── what is given to many blocks, named once ──
   const legend = [];
   if (notes.length) {
@@ -3080,6 +3463,19 @@ function figureExamples(mine, scope, frame = null) {
   // block, to its first input (output).
   const blocks = mine.blocks, edges = (mine.flow || []).filter((e) => (e.inside ?? null) === scope);
   const wanted = [];
+  // The step's example (useml.example) shows the ends of the step: the whole step, or the
+  // model that holds it all; not an inner block opened.
+  const stepEnds = scope === null || scope === figureScope(mine, null).scope;
+  // A field without a name of its own goes to the first input drawn: not one hidden, not a
+  // mask nor a technical value (the photo, not the mask that pads the batch).
+  const rank = (id) => {
+    if (!id.startsWith("input:")) return 0;
+    const label = id.slice(6), into = edges.filter((e) => e.from === id);
+    if (into.length && into.every((e) => (blocks[e.to]?.hidden || []).includes(label))) return 3;
+    const type = String(into[0]?.type || "");
+    return isTechnical(type) ? 2 : /^\w+\[bool/.test(type) ? 1 : 0;
+  };
+  const ranked = (ids) => ids.map((id, i) => [rank(id), i, id]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
   for (const side of ["input", "output"]) {
     const io = edges.filter((e) => side === "input" ? e.from.startsWith("input:") : e.to.startsWith("output:"));
     const byBlock = new Map();
@@ -3090,13 +3486,15 @@ function figureExamples(mine, scope, frame = null) {
       if (!byBlock.has(name)) byBlock.set(name, {hash, ids: []});
       if (!byBlock.get(name).ids.includes(id)) byBlock.get(name).ids.push(id);
     }
-    const all = [...new Set(io.map((e) => side === "input" ? e.from : e.to))];
-    const step = mine.example?.[side];                // useml.example(...) in the step: first
+    const all = ranked([...new Set(io.map((e) => side === "input" ? e.from : e.to))]);
+    const step = stepEnds && mine.example?.[side];    // useml.example(...) in the step: first
     if (step && all.length) { wanted.push({side, hash: step, ids: all}); continue; }
-    for (const {hash, ids} of byBlock.values()) wanted.push({side, hash, ids});
+    for (const {hash, ids} of byBlock.values()) wanted.push({side, hash, ids: ranked(ids)});
     const own = frame && blocks[frame]?.example?.[side];
     if (own && all.length && !byBlock.size) wanted.push({side, hash: own, ids: all});
   }
+  // what the task asks for (useml.example(truth=...)): under the outputs, outside the model
+  if (stepEnds && mine.example?.truth) wanted.push({side: "truth", hash: mine.example.truth, ids: ["truth"]});
   // an operation that keeps an example (useml.figure.regions): its image, drawn in it
   for (const [name, b] of Object.entries(blocks)) {
     if (b.op && b.example?.input && (b.inside ?? null) === scope) wanted.push({side: "op", hash: b.example.input, ids: [`op:${name}`]});

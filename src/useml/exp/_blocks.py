@@ -620,9 +620,18 @@ class _Recording:
         made = node.setdefault("_made", {})
         hint = _hint(signature.return_annotation) if signature is not None else None
         if isinstance(declared, (list, tuple)) and isinstance(result, tuple) and len(declared) == len(result):
+            inside = {n["name"]: n.get("inside") for n in self.nodes.values()}
             for index, (label, item) in enumerate(zip(declared, result)):
                 made[f"{method}[{index}]"] = label
                 node["outputs"].setdefault(label, _typed(item, None))
+                # made by a block (or an operation) inside this one: an arrow from it to
+                # this output, as for a dict (`return scores, scores[..., :-1], embedding`)
+                source = self._source(item) if not isinstance(item, SCALARS) else None
+                if source is not None and source[0] != node["name"] and inside.get(source[0]) == node["name"]:
+                    self.taken.add((source[0], source[3]))
+                    edge = (source[0], f"output:{label}", label, node["name"])
+                    self.edges[edge] = self.edges.get(edge, 0) + 1
+                    self.types.setdefault(edge, _typed(item, None))
                 self._hold(item, node, label, f"{method}[{index}]")
             return
         label = declared if isinstance(declared, str) else None
@@ -765,13 +774,17 @@ class _Recording:
                 **({"examples": examples} if examples else {})}
 
 
-def example(input=None, output=None) -> None:
+def example(input=None, output=None, truth=None) -> None:
     """Show this input and output at the ends of the step's figure, instead of the ones the
     blocks kept: what the blocks' arguments do not hold, like the truth next to the
     prediction.
 
         useml.example(input={"picture": picture},
-                      output={"predicted": predicted_graph, "truth": true_graph})
+                      output={"predicted": predicted_graph},
+                      truth={"true graph": true_graph})
+
+    `truth` is what the task asks for (the ground truth): drawn under the outputs, outside
+    the model, so that the figure says what the model must give.
 
     Each side is a dict of fields, shown as previews (see `block`). Only the first call of a
     step counts; outside a step of an experience, nothing is kept. The previews leave the
@@ -783,7 +796,7 @@ def example(input=None, output=None) -> None:
 
     found = {}
     try:
-        for side, record in (("input", input), ("output", output)):
+        for side, record in (("input", input), ("output", output), ("truth", truth)):
             if record is None:
                 continue
             record = record if isinstance(record, dict) and not _is_graph(record) else {side: record}

@@ -30,6 +30,25 @@ def space_folder() -> Path:
     return Path(__file__).resolve().parent / "space"
 
 
+def docs_folder() -> Path:
+    """The package's documentation: the one copy, sent as is to the Space."""
+    return Path(__file__).resolve().parent.parent / "docs"
+
+
+def space_operations() -> list:
+    """What deploy writes into the Space, in one commit: the dashboard files, and the
+    documentation pages under docs/ (the Docs tab reads them there)."""
+    from huggingface_hub import CommitOperationAdd
+
+    folder = space_folder()
+    operations = [CommitOperationAdd(path_in_repo=name, path_or_fileobj=str(folder / name))
+                  for name in SPACE_FILES]
+    operations += [CommitOperationAdd(path_in_repo=f"docs/{path.name}",
+                                      path_or_fileobj=str(path))
+                   for path in sorted(docs_folder().glob("*.md"))]
+    return operations
+
+
 def serve(*, port: int = 8765, open_agent: bool = True) -> None:
     """Run the dashboard on 127.0.0.1 with this machine's agent, until Ctrl-C."""
     try:
@@ -92,8 +111,13 @@ def deploy(space: str | None = None, *, history: bool = True) -> dict:
     if not getattr(info, "private", False):
         raise RuntimeError(f"{repo_id} exists and is PUBLIC: refusing to deploy a dashboard "
                            f"there. Make it private, or choose another name.")
-    api.upload_folder(folder_path=str(space_folder()), repo_id=repo_id, repo_type="space",
-                      allow_patterns=list(SPACE_FILES),
+    operations = space_operations()
+    sent = {op.path_in_repo for op in operations}
+    from huggingface_hub import CommitOperationDelete
+    operations += [CommitOperationDelete(path_in_repo=path)            # a page removed since
+                   for path in api.list_repo_files(repo_id, repo_type="space")
+                   if path.startswith("docs/") and path not in sent]
+    api.create_commit(repo_id, repo_type="space", operations=operations,
                       commit_message="useml monitor dashboard")
     recorded = _record_space(repo_id)
     out = {"space": repo_id, "page": f"https://huggingface.co/spaces/{repo_id}",

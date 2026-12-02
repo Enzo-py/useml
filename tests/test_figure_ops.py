@@ -107,3 +107,38 @@ def test_regions_in_fractions_and_values_unchanged():
     assert (useml.figure.pool(z, "max", dim=1) == z.max(1)).all()
     assert useml.figure.concat([left, right]).tolist() == z.tolist()
     assert useml.figure.op("double", z, z * 2).tolist() == (z * 2).tolist()
+
+
+def test_a_stage_returning_a_tuple_links_each_output_to_its_maker(project):  # noqa: F811
+    pytest.importorskip("torch")
+    with exp.experience("ops/stages", detach=False) as e:
+        e.step(steps.stages, name="go")
+    found, arrows = flow_of("ops/stages")
+    inside = {(a, b, label) for a, b, label in arrows if b.startswith("output:")}
+    slice_ = next(n for n, b in found["blocks"].items() if b.get("op") == "slice")
+    # every output of the stage is drawn, from what made it inside
+    assert ("scorer", "output:scores", "scores") in inside
+    assert (slice_, "output:kept", "kept") in inside
+    assert {("projector", "output:embedding", "embedding"), ("projector", "output:size", "size")} <= inside
+    assert not any(a == "projector" and b == "output:out" for a, b, _ in arrows)
+    assert found["blocks"][slice_]["params"] == {"index": "[…, :-1]", "shape": [3, 5]}
+
+
+def test_a_tensor_named_and_the_truth_of_the_step(project):  # noqa: F811
+    pytest.importorskip("torch")
+    with exp.experience("ops/tensor", detach=False) as e:
+        e.step(steps.stages, name="go")
+    found, arrows = flow_of("ops/tensor")
+    z = found["blocks"]["Z"]
+    assert z["op"] == "tensor" and z["params"] == {"shape": [3, 4]} and z["code"] is None
+    assert ("reader", "Z", "Z") in arrows and ("Z", "stage", "Z") in arrows
+    assert set(found["example"]) == {"input", "output", "truth"}
+    assert found["example"]["truth"] in found["examples"]
+
+
+def test_tensor_returns_the_value_itself():
+    torch = pytest.importorskip("torch")
+    import useml
+
+    x = torch.randn(2, 3)
+    assert useml.figure.tensor(x, "Z") is x            # outside a step: nothing kept, x itself

@@ -242,6 +242,18 @@ def test_agent_answers_a_refresh_within_seconds(experiences, served):
         thread.join(10)
 
 
+def test_the_docs_tab_reads_the_package_docs(monkeypatch):
+    client = TestClient(load_app(monkeypatch).app)
+    assert client.get("/api/docs").status_code == 403
+    client.get("/?token=local-secret")
+    pages = {p["name"]: p["title"] for p in client.get("/api/docs").json()["docs"]}
+    assert pages["index"] == "useml documentation" and "monitor" in pages
+    page = client.get("/api/doc", params={"name": "monitor"}).json()
+    assert page["text"] == (monitor.docs_folder() / "monitor.md").read_text(encoding="utf-8")
+    for name in ("../app", "nope", "app"):
+        assert client.get("/api/doc", params={"name": name}).status_code == 404
+
+
 # ── deploying ─────────────────────────────────────────────────────────────────
 
 class FakeApi:
@@ -261,8 +273,11 @@ class FakeApi:
     def space_info(self, repo_id):
         return type("Info", (), {"private": not FakeApi.public})()
 
-    def upload_folder(self, **options):
+    def create_commit(self, repo_id, **options):
         FakeApi.uploaded.append(options)
+
+    def list_repo_files(self, repo_id, **options):
+        return ["app.py", "docs/index.md", "docs/gone.md"]
 
     def dataset_info(self, repo_id):
         return type("Info", (), {"private": not FakeApi.public_dataset})()
@@ -286,8 +301,12 @@ def test_deploy_creates_a_private_docker_space(fake_hub, tmp_path):
     repo_id, options = fake_hub.created[0]
     assert repo_id == "alice/useml-monitor" and options["private"] is True
     assert options["space_sdk"] == "docker"
-    assert set(fake_hub.uploaded[0]["allow_patterns"]) == {"app.py", "index.html",
-                                                          "Dockerfile", "README.md"}
+    operations = fake_hub.uploaded[0]["operations"]
+    added = {op.path_in_repo for op in operations if hasattr(op, "path_or_fileobj")}
+    assert {"app.py", "index.html", "Dockerfile", "README.md"} <= added
+    assert {"docs/index.md", "docs/SKILL.md", "docs/monitor.md"} <= added   # one copy, sent
+    removed = {op.path_in_repo for op in operations if not hasattr(op, "path_or_fileobj")}
+    assert removed == {"docs/gone.md"}                         # a page deleted since
     assert result["url"] == "https://alice-useml-monitor.hf.space"
     assert 'space = "alice/useml-monitor"' in (tmp_path / "machine.toml").read_text()
     assert monitor.status()["dashboard"] == "https://alice-useml-monitor.hf.space"

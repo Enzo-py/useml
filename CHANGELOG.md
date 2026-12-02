@@ -5,6 +5,33 @@ tag (`v2.7.0`) and a release on [PyPI](https://pypi.org/project/useml/#history).
 
 "To do" lists what a version asks of you after `pip install -U "useml[monitor]"`.
 
+## 2.9.4 — 2026-12-02
+
+A Home and a Docs tab in the dashboard; figures closer to a paper's.
+
+- Dashboard: a **Home** tab, the default: the runs that need attention, the 3 projects
+  with the most recent runs, the machines. The Live view moves to `#/live`.
+- Dashboard: a **Docs** tab shows useml's documentation, read from the package itself
+  (deploy sends its pages to the Space as they are).
+- New `useml.figure.tensor(x, "Z")`: draws a value as a slab with its name and shape; the
+  arrows to the blocks that use it leave from it. Nothing is computed.
+- New `useml.example(..., truth=...)`: the ground truth, drawn under the outputs, outside
+  the model: what the task asks for.
+- An output made of several fields (a dict) is drawn as one object, its fields in rows;
+  several values from one block to another travel on one arrow.
+- A block that returns a tuple draws each of its outputs from what made it inside (a
+  block, a slice). Needs a new run to show.
+- The step's example shows the ends of the step only, and goes to the first input drawn
+  (not a hidden input, not a mask). A block's `hidden=` inputs stay hidden when it is
+  opened.
+- A slice shows the part left (grey) next to the part kept, and says "keeps 8 of 9".
+- Arrows that go back to a block on the left go around over the top; arrows between small
+  boxes inside a box go under them. No arrow crosses a name.
+
+To do: `useml monitor deploy` (the dashboard and its docs), then `useml skill install`
+again where it is installed, and restart each agent (`useml monitor stop && useml monitor
+start`).
+
 ## 2.9.3 — 2026-12-02
 
 What the data becomes between the blocks, drawn; a figure easier to read.

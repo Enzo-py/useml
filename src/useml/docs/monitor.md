@@ -28,6 +28,19 @@ for 3 minutes is shown as **no signal**: you see it even if the whole machine di
 
 ## Reading the dashboard
 
+The page has four tabs:
+
+- **Home** (the default): a summary that leads to the rest. The runs that need attention
+  (failed, died, or no signal), most recent first, with why they stopped; the 3 projects
+  with the most recent runs; each machine with its GPUs and the state of its setup.
+- **Live**: every experience of every machine, described below.
+- **Projects**: runs grouped by project and method (see [Projects](#projects)).
+- **Docs**: this documentation, read from the useml package itself. Deploying sends the
+  package's pages to the Space as they are; `useml monitor serve` reads them in place.
+  The page addresses (`#/docs/monitor`) can be bookmarked.
+
+The Live tab:
+
 - **The counters** at the top: running, need attention (failed, died, or no signal),
   done, machines online. A click filters the list below. The browser tab shows the same
   (`▶ 2 · ⚠ 1`).

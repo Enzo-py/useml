@@ -4,4 +4,5 @@ RUN useradd -m -u 1000 user
 USER user
 WORKDIR /home/user/app
 COPY --chown=user app.py index.html ./
+COPY --chown=user docs ./docs
 CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "7860", "--proxy-headers"]

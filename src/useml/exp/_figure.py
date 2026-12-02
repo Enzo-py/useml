@@ -15,6 +15,7 @@ steps; useml draws them too, in two ways.
        h = useml.figure.concat([pose, g], names=("pose", "global"))
        left, right = useml.figure.regions(image, left=(0, 0, 112, 224), right=(112, 0, 224, 224))
        y = useml.figure.op("cosine", [a, b], torch.cosine_similarity(a, b, -1))
+       z = useml.figure.tensor(encoder(image), "Z")             # drawn as a slab named Z
 
    The figure draws `z` as a slab cut in two coloured parts, the pool as a slab flattened,
    the image with its regions framed (a real image of the data, like a block's example).
@@ -43,7 +44,7 @@ from pathlib import Path
 
 from ._blocks import MAX_EXAMPLES, MAX_TRACKED, SCALARS, TRACED_CALLS, _example_hash, _quiet, _state, _typed
 
-__all__ = ["split", "pool", "concat", "regions", "op"]
+__all__ = ["tensor", "split", "pool", "concat", "regions", "op"]
 
 _USEML_DIR = str(Path(__file__).resolve().parent.parent)
 POOLS = ("mean", "max", "sum", "min", "first", "last")
@@ -137,6 +138,19 @@ def regions(image, *, name: str | None = None, example: bool = True, **boxes):
     _mark("regions", [("image", image)], list(zip(pixels, crops)), name=name,
           params={"boxes": pixels, "size": [width, height]}, example=image if example else None)
     return crops
+
+
+def tensor(x, name: str, *, doc: str | None = None):
+    """Draw this value as a tensor: a slab with its name and its shape, from which the arrows
+    to the blocks that use it leave. Returns `x` itself; nothing is computed.
+
+        z = useml.figure.tensor(encoder(image), "Z")     # then z[:, :64], pool(z)… start from Z
+
+    For a value that a paper draws (the latent Z, the tokens), when the code neither cuts nor
+    glues it: `split` or `concat` would draw an operation the code does not do."""
+    _mark("tensor", [(str(name), x)], [(str(name), x)], name=str(name),
+          params={"shape": _shape(x)}, doc=doc)
+    return x
 
 
 def op(kind: str, inputs, output, *, names=None, name: str | None = None, doc: str | None = None):
