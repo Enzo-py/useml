@@ -402,3 +402,17 @@ def after(value):
     with open(os.environ["USEML_TEST_COUNTER"], "a") as handle:
         handle.write("after\n")
     return value
+
+
+@_block("judge", role="loss")
+def judge(out: dict):
+    return float(out["score"].sum())
+
+
+def use_network_late(network):
+    """The network's dict given to a loss after many other dicts went by (dicts are held a
+    short while only): the arrow is still named after the network's output."""
+    prediction = network.run(stack([prepare(i) for i in range(3)]))
+    for i in range(100):
+        prepare_record(i)
+    return {"loss": judge(prediction)}

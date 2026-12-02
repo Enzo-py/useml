@@ -918,3 +918,16 @@ def test_results_keep_up_to_max_and_count_the_rest(tmp_path):
     assert len(found) == projects.MAX_RESULTS == 5000
     assert dropped[0] == 1000
     assert "b.bench199.m9" in found and "b.bench200.m0" not in found
+
+
+def test_a_dict_known_by_its_items_keeps_the_output_name(project):
+    """The dict a block returned, recognised by its items once it is no longer held, is the
+    block's output (`prediction`), not the key of its first item (`hidden`)."""
+    from useml.exp._blocks import read
+
+    with exp.experience("wide/late", detach=False) as e:
+        network = e.step(steps.build_network, 4, name="build")
+        e.step(steps.use_network_late, network, name="train")
+    arrows = {(f["from"], f["to"], f["label"]) for f in read(exp.open("wide/late").path("train"))["flow"]}
+    assert ("network", "judge", "prediction") in arrows
+    assert not any(a[1] == "judge" and a[2] in ("hidden", "score") for a in arrows)

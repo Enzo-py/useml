@@ -2082,7 +2082,7 @@ function renderPhase(root) {
         const flowStep = (info.run.steps || []).find((s) => (s.blocks?.flow || []).length)?.name;
         const flowModel = flowStep ? schemaModel(methodRuns.filter((r) => (r.steps || []).some((s) => s.name === flowStep))) : null;
         return el("div", {class: "stack"}, el("div", {class: "small muted", style: {margin: "0 0 4px"}}, `${info.method || "(unassigned)"} · step ${info.step} · in ${info.runs} run${info.runs > 1 ? "s" : ""}`),
-          ...(flowModel ? blockPanels(flowStep, flowModel, info.run, info.run) : []),
+          ...(flowModel ? blockPanels(flowStep, flowModel, info.run, info.run, modelScope(info.run, flowStep)) : []),
           ...(model ? modelPanels(info.step, model, info.run, info.run) : []));
       })) : el("div", {class: "card empty-now"}, "No model recorded yet: a step that returns a PyTorch module (useml ≥ 1.9) shows it here.")));
   } else if (phase[0] === "training") {
@@ -2528,6 +2528,16 @@ function figureVisual(f) {
   return {w, h, draw: (x, y) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" fill="#fffdf5" stroke="#e7dcb8"/>` +
     lines.map((l, i) => `<text x="${x + 7}" y="${y + 17 + i * 14}" font-size="10.5" font-family="${mono ? FIG_MONO : FIG_FONT}" fill="#374151">${esc(l)}</text>`).join("")};
 }
+// What configures a call rather than flows through the model: a random generator, a
+// device, a dtype, a plain number or word, a list of numbers. Left out of the figure unless
+// "all inputs" is on (a text the model reads comes as list[str], and is kept).
+const TECHNICAL = /^(Generator|device|dtype|str|int|float|bool|NoneType|None|(list|tuple)\[(int|float|bool)\](×\d+)?)$/;
+function isTechnical(type) { return TECHNICAL.test(String(type || "").trim()); }
+function modelBlocks(mine) {
+  // The blocks that hold other blocks (a model and its parts), largest first.
+  const kids = (n) => Object.keys(mine.blocks).filter((k) => mine.blocks[k].inside === n && mine.blocks[k].role !== "tool").length;
+  return Object.keys(mine.blocks).filter((n) => kids(n) >= 2).sort((a, b) => kids(b) - kids(a));
+}
 function figureScope(mine, scope) {
   // A block that holds all the others (a model wrapping its parts) is opened: the figure
   // shows its inside, in a frame named after it. Returns {scope, frame}.
@@ -2538,6 +2548,7 @@ function figureScope(mine, scope) {
     if (kids.length < 2) break;
     frame = scope = here[0];
   }
+  if (scope !== null && frame === null) frame = scope;     // a block opened: drawn in its frame
   return {scope, frame};
 }
 function figureSvg(mine, scope, opts, shown, frame = null, sizes = {}) {
@@ -2546,8 +2557,19 @@ function figureSvg(mine, scope, opts, shown, frame = null, sizes = {}) {
   const blocks = mine.blocks, visible = (n) => blocks[n] && blocks[n].figure !== false;
   const toolOf = (n) => blocks[n]?.role === "tool" && (blocks[n].inside ?? null) !== scope;
   const here = Object.keys(blocks).filter((n) => (blocks[n].inside ?? null) === scope && visible(n));
-  const edges = (mine.flow || []).filter((e) => (e.inside ?? null) === scope
-    && (e.from.startsWith("input:") || visible(e.from)) && (e.to.startsWith("output:") || visible(e.to)));
+  // Inside an opened block, what comes from outside it (the step's other blocks) is one of
+  // its inputs, named by the value: the block drawn alone, as in a paper.
+  const outside = (id) => scope !== null && !/^(input|output):/.test(id) && (blocks[id]?.inside ?? null) !== scope;
+  const edges = [];
+  const seenEdge = new Set();
+  for (const e0 of mine.flow || []) {
+    if ((e0.inside ?? null) !== scope) continue;
+    const e = outside(e0.from) ? {...e0, from: `input:${e0.label}`} : e0;
+    if (e.from.startsWith("input:") && !opts.technical && isTechnical(e.type)) continue;
+    if (!(e.from.startsWith("input:") || visible(e.from)) || !(e.to.startsWith("output:") || visible(e.to))) continue;
+    const id = `${e.from}>${e.to}>${e.label}`;
+    if (!seenEdge.has(id)) { seenEdge.add(id); edges.push(e); }
+  }
   const nodes = new Map();
   for (const e of edges) for (const id of [e.from, e.to]) if (!nodes.has(id)) nodes.set(id, {id, kind: id.startsWith("input:") ? "input" : id.startsWith("output:") ? "output" : "block", name: id.replace(/^(input|output):/, "")});
   for (const n of here) if (!nodes.has(n)) nodes.set(n, {id: n, kind: "block", name: n});
@@ -2836,6 +2858,22 @@ function download(name, blob) {
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
+function layerLabel(node) {
+  // A layer as a paper names it. A container (Sequential…) says what it holds, under the
+  // attribute's name: "embed · MLP 64→128→128", "head · Linear 64→1 · LayerNorm".
+  const cls = short(node.class);
+  if (!/^(Sequential|ModuleList|ModuleDict)$/.test(cls) || !(node.children || []).length) {
+    return `${cls}${dims(node.extra) ? ` ${dims(node.extra)}` : ""}`;
+  }
+  const weighted = node.children.filter((c) => c.params);
+  const linear = weighted.length && weighted.every((c) => short(c.class) === "Linear" && /→/.test(dims(c.extra)));
+  if (linear) {
+    const chain = weighted.map((c) => dims(c.extra).split("→"));
+    return `${node.name} · ${weighted.length > 1 ? "MLP" : "Linear"} ${[chain[0][0], ...chain.map((d) => d[1])].join("→")}`;
+  }
+  const parts = (weighted.length ? weighted : node.children).slice(0, 3).map((c) => `${short(c.class)}${c.repeat ? ` ×${c.repeat}` : ""}`);
+  return `${node.name} · ${parts.join(" → ")}${(weighted.length || node.children.length) > 3 ? " …" : ""}`;
+}
 function blockSizes(run, blocks) {
   // {block: {params, parts}}: the PyTorch module of a block's class, found in the models the
   // run's steps returned — its parameter count and its layers ("ModuleList ×3", "Linear 64→10").
@@ -2855,8 +2893,7 @@ function blockSizes(run, blocks) {
       // (down a chain of single children: TransformerEncoder › ModuleList › 0–5 ×6)
       let only = null;
       for (let at = c, k = 0; k < 3 && (at.children || []).length === 1; k++) { at = at.children[0]; if (at.repeat) { only = at; break; } }
-      const cls = only ? short(only.class) : short(c.class);
-      const label = `${cls}${dims((only || c).extra) ? ` ${dims((only || c).extra)}` : ""}`;
+      const label = only ? `${short(only.class)}${dims(only.extra) ? ` ${dims(only.extra)}` : ""}` : layerLabel(c);
       layers.push({label, rep: only ? only.repeat : c.repeat || null, name: c.name});
     }
     out[name] = {params: node.params || 0, layers: layers.slice(0, 8), more: Math.max(0, layers.length - 8)};
@@ -2868,6 +2905,7 @@ function figurePanel(stepName, mine, scope, setScope, source = null, run = null)
   mapState.figure ||= {docs: true, types: true, settings: false, example: true, legend: true};
   const opts = mapState.figure;
   if (opts.sizes === undefined) opts.sizes = true;
+  if (opts.technical === undefined) opts.technical = false;
   const sizes = blockSizes(run, mine.blocks || {});
   if (!(mine.flow || []).length) return el("div", {class: "small muted"},
     "These blocks are built in this step but not called: no data goes through them here. The figure is drawn in the step that calls them; their settings are in “versions and settings”.");
@@ -2902,12 +2940,19 @@ function figurePanel(stepName, mine, scope, setScope, source = null, run = null)
     };
     image.src = URL.createObjectURL(svgBlob());
   };
+  // What is drawn: the whole step, or one model opened alone (its inputs and outputs).
+  const models = modelBlocks(mine);
+  const drawPick = models.length ? el("div", {class: "toolbar"}, el("span", {class: "small muted"}, "draw"),
+    el("div", {class: "chips"}, [[null, "the whole step"], ...models.map((m) => [m, `the model “${m}” alone`])].map(([value, text]) =>
+      el("button", {class: `chip${(scope ?? null) === value ? " on" : ""}`, onclick: () => setScope(value)}, text)))) : null;
   return el("div", {},
+    drawPick,
     el("div", {class: "toolbar figure-tools"},
       toggle("docs", "docs", "the doc of each block, under its name"), toggle("types", "types", "the type or shape of what each arrow carries"),
       toggle("settings", "settings", "the first settings of each block"),
       Object.keys(sizes).length ? toggle("sizes", "layers", "the parameters and the layers of each block, from the PyTorch module of its class") : null, toggle("example", "example", "a real input and output, kept with @useml.block(example=True)"),
       toggle("legend", "legend", "the roles and the main path"),
+      toggle("technical", "all inputs", "also the inputs that configure a call: a random generator, a device, a plain number or word, a list of numbers"),
       el("span", {class: "grow"}),
       el("button", {class: "btn small", onclick: () => current && download(`${file}.svg`, svgBlob())}, "SVG"),
       el("button", {class: "btn small", onclick: () => current && png()}, "PNG"),
@@ -2918,8 +2963,17 @@ function figurePanel(stepName, mine, scope, setScope, source = null, run = null)
     !Object.values(mine.blocks).some((b) => b.role || b.tools || b.repeat || b.example) ? el("div", {class: "tiny muted", style: {marginTop: "4px"}},
       "More in the figure: ", el("code", {}, '@useml.block("name", role="encoder", tools=[…], repeat="layers", example=True)'), " — see “The figure” in the docs (projects.md).") : null);
 }
+function modelScope(run, stepName) {
+  // The block of `stepName` that is the model a step returned (same class as its PyTorch
+  // root), else the largest block holding others: the Modeling page draws it alone.
+  const mine = blocksOf(run, stepName);
+  if (!mine) return null;
+  const roots = new Set((run.steps || []).flatMap((s) => Object.values(s.architecture || {}).map((t) => t.class)));
+  const models = modelBlocks(mine);
+  return models.find((n) => roots.has(mine.blocks[n].class)) || models[0] || null;
+}
 function blocksOf(run, stepName) { return run.steps.find((s) => s.name === stepName)?.blocks || null; }
-function blockPanels(stepName, model, selected, bestRun) {
+function blockPanels(stepName, model, selected, bestRun, defaultScope = null) {
   // One panel per step whose code declares blocks: inputs → blocks → outputs, with arrows
   // labelled by the value they carry. A block that calls other blocks opens on its inside.
   // VERSIONS PICKED PER BLOCK: choose a version of each block (for the whole method); the
@@ -2941,7 +2995,7 @@ function blockPanels(stepName, model, selected, bestRun) {
   const best = blocksOf(bestRun, stepName) || {blocks: {}};
   mapState.blockScope ||= {};
   const scopeKey = `${view.method}/${stepName}`;
-  let scope = mapState.blockScope[scopeKey] ?? null;
+  let scope = scopeKey in mapState.blockScope ? mapState.blockScope[scopeKey] : defaultScope;
   if (scope !== null && !mine.blocks[scope]) scope = null;
   const blocks = mine.blocks, flow = mine.flow || [];
   const here = Object.keys(blocks).filter((n) => (blocks[n].inside ?? null) === scope);

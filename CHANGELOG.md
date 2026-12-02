@@ -5,6 +5,23 @@ tag (`v2.7.0`) and a release on [PyPI](https://pypi.org/project/useml/#history).
 
 "To do" lists what a version asks of you after `pip install -U "useml[monitor]"`.
 
+## 2.9.2 — 2026-12-02
+
+The figure draws the model alone, like a paper.
+
+- New figure choice `draw`: the whole step, or one model alone. Alone, what comes from
+  the step's other blocks becomes the model's inputs, and the model is drawn in its frame.
+  The Modeling page opens on the model alone.
+- The inputs that configure a call (a random generator, a device, a plain number or word,
+  a list of numbers) are left out of the figure. The option `all inputs` shows them.
+- A block made of PyTorch layers names them under its attribute: `head · MLP
+  128→128→1`, `embed · Linear → LayerNorm`.
+- Fixed: a dict returned by a block and read later by another one was labelled with the
+  name of its first key. It now carries the name of the block's output.
+
+To do: the label fix applies to the runs made with this version; runs already kept keep
+their old label.
+
 ## 2.9.1 — 2026-12-02
 
 The dashboard seen without signing in; every number of a report kept.

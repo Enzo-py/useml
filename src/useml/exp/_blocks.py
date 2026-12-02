@@ -491,10 +491,15 @@ class _Recording:
             # A list (or dict) of values made by a block, given at once: `collate([prep(x)
             # for x in batch])`. Its items are followed: an arrow from the block that made them.
             sources = [source] if source is not None else self._sources_in(value)
+            # A dict known by its items (dicts are held a short while only) is the whole
+            # output of the block that made them: named after that output, not after the
+            # key of its first item (`prediction`, not `hidden`).
+            by_items = source is None and isinstance(value, dict)
             for source in sources:
                 self.taken.add((source[0], source[3]))
                 if source[0] != node["name"]:
-                    arrow = source[1] or label
+                    arrow = (self._output_name(source[0], source[3]) or label) if by_items \
+                        else (source[1] or label)
                     edge = (source[0], node["name"], arrow, node["inside"])
                     self.edges[edge] = self.edges.get(edge, 0) + 1
                     self.types.setdefault(edge, typed)
@@ -502,6 +507,13 @@ class _Recording:
                 key = (f"input:{label}", node["name"], label, node["inside"])
                 self.edges[key] = self.edges.get(key, 0) + 1
                 self.types.setdefault(key, typed)
+
+    def _output_name(self, name: str, method: str):
+        """What the block `name` calls the value its `method` returned ("out" by default)."""
+        for node in self.nodes.values():
+            if node["name"] == name:
+                return (node.get("_made") or {}).get(method)
+        return None
 
     def _sources_in(self, value) -> list:
         """The distinct blocks (with what they made) whose values a list, a tuple or a dict

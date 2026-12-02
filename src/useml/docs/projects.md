@@ -253,7 +253,21 @@ others (a model that wraps its parts), the figure opens it and draws a frame aro
 parts, with its name on top. The buttons give the figure as **SVG** (to edit in Inkscape
 or Illustrator, or to put in LaTeX) or as **PNG** (3× the size on screen), and a caption to
 copy, made of the blocks' docs. Checkboxes show or hide the docs, the types, the first
-settings, the example and the legend.
+settings, the layers, the example and the legend.
+
+**The model alone.** A step that trains calls much around the model (data preparation
+before, losses after). "draw: the model … alone" opens a block that holds others in
+large: its parts in the order the data goes through them, what comes from outside as its
+inputs (`images`, `labels`), what it returns as its outputs. The Modeling page opens the model
+this way (the block of the same class as the PyTorch model a step returned).
+
+**Layers.** Each block shows its parameter count and its layers, from the PyTorch module
+of its class: `encoder · Linear → LayerNorm`, `head · MLP 128→128→1`, `Layer ×6`. Nothing
+to declare.
+
+**What configures a call is not drawn**: a random generator, a device, a plain number or
+word, a list of numbers (`rng`, `device`, `mode`, `sizes`). "all inputs" shows them. A text
+the model reads comes as a list of words, and is drawn.
 
 Nothing is needed for a first figure. Five options of `block` make it say more:
 
