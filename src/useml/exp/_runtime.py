@@ -40,6 +40,22 @@ class StopRequested(Exception):
     """A clean stop asked through the `control` file."""
 
 
+_progress_origin: dict = {}
+
+
+def write_progress(folder: Path, done: int, total: int, label: str = "") -> None:
+    """Write where the step is (`done / total`), and since when this bar counts: the time
+    and count of its first report. A bar that changes (another total or label, or a count
+    that goes back) starts again. The monitor estimates the time left from it."""
+    key = str(folder)
+    origin = _progress_origin.get(key)
+    if origin is None or origin[0] != (total, label) or done < origin[2]:
+        origin = ((total, label), time.time(), int(done))
+        _progress_origin[key] = origin
+    write_state(folder, step_progress=[int(done), int(total), label],
+                step_progress_since=[round(origin[1], 3), origin[2]])
+
+
 def write_state(folder: Path, **fields) -> None:
     """Merge `fields` into state.json. The supervisor and the run both write it: a file
     lock makes each read-modify-write whole, so neither erases the other's fields."""
@@ -164,7 +180,7 @@ class Context:
         """Where the step is (epoch i/N, batch i/N): shown by `exp.follow()`."""
         self._used_progress = True
         if time.monotonic() - self._last > 0.5 or done >= total:
-            write_state(self.experience_dir, step_progress=[int(done), int(total), label])
+            write_progress(self.experience_dir, int(done), int(total), label)
             self._last = time.monotonic()
 
     def metric(self, step: int, **values) -> None:
@@ -271,7 +287,9 @@ def execute(folder) -> None:
                       f"aside as {stale.name} and the step starts from scratch", flush=True)
             step_dir.mkdir(parents=True, exist_ok=True)
             (step_dir / "started.json").write_text(json.dumps({"fingerprint": fingerprint}))
-            write_state(folder, step=name, step_index=index, step_progress=None)
+            _progress_origin.pop(str(folder), None)            # a new step: its bars count afresh
+            write_state(folder, step=name, step_index=index, step_progress=None,
+                        step_started=time.time(), step_progress_since=None)
             print(f"[experience] {name}: start ({step['function']})", flush=True)
             started = time.time()
             function = resolve_function(step["function"])

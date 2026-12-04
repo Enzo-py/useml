@@ -912,21 +912,39 @@ function lastValue(points, key) {
   for (let i = points.length - 1; i >= 0; i--) if (typeof points[i][key] === "number") return points[i][key];
   return null;
 }
+// When a running experience should end, as the agent estimated it (the speed of its
+// progress bar, and the time its next steps took before). "≥" when a step to come never ran.
+function timeLeft(experience, status) {
+  const ends = experience.ends;
+  if (status !== "running" || !ends || !state || typeof ends.at !== "number") return null;
+  const left = ends.at - state.now;
+  const at = new Date(ends.at * 1000);
+  const sameDay = at.toDateString() === new Date().toDateString();
+  const clock = at.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
+  const when = sameDay ? clock : `${at.toLocaleDateString([], {weekday: "short"})} ${clock}`;
+  if (left < 60) return {short: "ending", long: "should end any moment", title: `estimated end ${when}`};
+  const span = left < 5400 ? `${Math.round(left / 60)} min` : left < 172800 ? `${(left / 3600).toFixed(1)} h` : `${(left / 86400).toFixed(1)} d`;
+  const more = ends.sure === false ? "≥ " : "~";
+  return {short: `${more}${span} left`, long: `${more}${span} left · ends ${ends.sure === false ? "after" : "around"} ${when}`,
+          title: "Estimated from the speed of the progress bar" + (ends.sure === false ? "; a step to come never ran: it will take longer" : " and the time the next steps took before")};
+}
 function progressBlock(experience, status) {
   const progress = experience.progress;
+  const eta = timeLeft(experience, status);
+  const etaLine = eta ? el("div", {class: "small muted", style: {marginTop: "5px"}, title: eta.title}, eta.long) : null;
   const color = `var(--${status === "running" ? "run" : PROBLEM.has(status) ? "bad" : status === "done" ? "ok" : "idle"})`;
   if (Array.isArray(progress) && progress[1] && status === "running") {
     const [i, n, label] = progress;
     return el("div", {},
       el("div", {class: "progress-line"}, el("span", {class: "ellipsis"}, el("b", {}, experience.current_step || "step"), label ? ` · ${label}` : ""),
          el("span", {class: "muted"}, `${number(i)} / ${number(n)} · ${Math.floor(i / n * 100)}%`)),
-      meter(i / n, color, true));
+      meter(i / n, color, true), etaLine);
   }
   const total = experience.total || 0, done = experience.done || 0;
   return el("div", {},
     el("div", {class: "progress-line"}, el("span", {class: "ellipsis"}, experience.current_step && status === "running" ? el("b", {}, experience.current_step) : "steps"),
        el("span", {class: "muted"}, `${done} / ${total} steps`)),
-    meter(total ? done / total : 0, color, true));
+    meter(total ? done / total : 0, color, true), etaLine);
 }
 function pinButton(key) {
   const pinned = pins.has(key);
@@ -1081,7 +1099,8 @@ function renderTable(all) {
          experience.current_step && status === "running" ? el("div", {class: "sub"}, experience.current_step) : null),
       el("td", {}, pill(status)),
       el("td", {class: "progress-cell"},
-         el("div", {class: "sub", style: {marginBottom: "4px"}}, progress ? `step ${done + 1}/${total} · ${Math.floor(progress[0] / progress[1] * 100)}%` : `${done}/${total} steps`),
+         el("div", {class: "sub", style: {marginBottom: "4px"}}, progress ? `step ${done + 1}/${total} · ${Math.floor(progress[0] / progress[1] * 100)}%` : `${done}/${total} steps`,
+            timeLeft(experience, status) ? ` · ${timeLeft(experience, status).short}` : ""),
          meter(progress ? progress[0] / progress[1] : total ? done / total : 0,
                `var(--${status === "running" ? "run" : PROBLEM.has(status) ? "bad" : status === "done" ? "ok" : "idle"})`)),
       el("td", {class: "hide-sm"}, machineName(machine)),

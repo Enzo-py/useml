@@ -5,6 +5,20 @@ tag (`v2.7.0`) and a release on [PyPI](https://pypi.org/project/useml/#history).
 
 "To do" lists what a version asks of you after `pip install -U "useml[monitor]"`.
 
+## 2.9.6 — 2026-12-04
+
+When a running experience should end.
+
+- Dashboard: a running experience shows its time left and the clock time it should end
+  (`~12 min left · ends at 14:05`), on its card, its row and its panel. `useml info`
+  shows it too.
+- The current step counts from its progress bar (its speed over 20 s or more), or else
+  from the time it took last run; each later step adds the time it took last run. When a
+  later step has never run, the time is a minimum (`≥ 2 min left`).
+
+To do: `useml monitor deploy` (the page), then `useml monitor stop && useml monitor start`
+on each machine. Runs started before the update show no estimate.
+
 ## 2.9.5 — 2026-12-02
 
 An opened block drawn as a paper draws it.

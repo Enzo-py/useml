@@ -47,6 +47,11 @@ The Live tab:
 - **In progress**: one card per running experience, with the current step, its progress
   (`i / n`, the label your code gives), the last values of its curves, and the last log
   line. Failures of the last 24 h and **pinned** experiences (☆) stay there too.
+- **Time left** (`~12 min left · ends at 14:05`), on the card, the row and the panel of
+  a running experience. The current step counts from its progress bar: its speed over
+  the last 20 s or more, times what remains. Without a bar, it uses the time this step
+  took last run. Each later step adds the time it took last run. When a later step has
+  never run, the estimate is a minimum: `≥ 2 min left · ends after 14:05`.
 - **Machines**: GPU use and memory, RAM, disk, load. Bars turn orange above 75 % and red
   above 90 %.
 - **All experiences**: filters, and a search on names, steps and machines (`/` to type).

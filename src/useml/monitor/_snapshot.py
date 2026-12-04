@@ -123,6 +123,42 @@ def _data(spec: dict) -> list[str]:
     return sorted(names)
 
 
+MIN_SECONDS = 20          # a bar followed for less is too young to give a speed
+
+
+def estimate_end(state: dict, steps: list[dict], now: float | None = None) -> dict | None:
+    """When a running experience should end: {"at": epoch, "step_at": epoch, "sure": bool}.
+
+    The current step: from the speed of its progress bar since it started counting
+    (`done - done0` in `now - t0`), else from the time the same step took before minus the
+    time it has run. The steps after it: the time each took before (its last `done.json`,
+    even from an older declaration). `sure` is False when a step after it never ran: the
+    end is then later than `at`. None when the current step gives no clue."""
+    now = time.time() if now is None else now
+    names = [s["name"] for s in steps]
+    current = state.get("step")
+    if current not in names:
+        return None
+    index = names.index(current)
+    before = steps[index].get("seconds")
+    started = state.get("step_started")
+    left = None
+    progress, since = state.get("step_progress"), state.get("step_progress_since")
+    if isinstance(progress, list) and len(progress) >= 2 and isinstance(since, list) and len(since) == 2:
+        done, total = progress[0], progress[1]
+        t0, done0 = since
+        if total and done > done0 and now - t0 >= MIN_SECONDS:
+            left = (total - done) * (now - t0) / (done - done0)
+    if left is None and before and started:
+        left = max(0.0, before - (now - started))
+    if left is None:
+        return None
+    step_at = now + left
+    later = [s.get("seconds") for s in steps[index + 1:] if not s.get("done")]
+    return {"at": round(step_at + sum(x for x in later if x), 1), "step_at": round(step_at, 1),
+            "sure": all(x for x in later)}
+
+
 def describe_experience(experience, config: dict, *, full: bool) -> dict:
     share = set(config["share"])
     spec = experience.spec or {}
@@ -141,6 +177,10 @@ def describe_experience(experience, config: dict, *, full: bool) -> dict:
                          "seconds": s["seconds"], "output": s["output"]} for s in steps]
     if "progress" in share:
         out["progress"] = state.get("step_progress")
+        if status == "running":
+            ends = estimate_end(state, steps)
+            if ends:
+                out["ends"] = ends
     if "errors" in share and status in ("failed", "died", "stopped"):
         meaning = (state.get("exit") or {}).get("meaning")
         if status == "died":

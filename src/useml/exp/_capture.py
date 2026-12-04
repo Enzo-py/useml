@@ -123,11 +123,10 @@ class Capture:
         if now - self.last_progress < 0.5 and bar.n < total:
             return
         self.last_progress = now
-        from ._runtime import write_state
+        from ._runtime import write_progress
 
         try:
-            write_state(self.folder, step_progress=[int(bar.n), int(total),
-                                                    str(getattr(bar, "desc", "") or "")[:60]])
+            write_progress(self.folder, int(bar.n), int(total), str(getattr(bar, "desc", "") or "")[:60])
         except Exception:                                    # noqa: BLE001 - never break a run
             pass
 

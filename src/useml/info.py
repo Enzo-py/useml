@@ -268,8 +268,22 @@ def _progress(experience: dict) -> str:
     step = experience.get("current_step") or ""
     if isinstance(progress, list) and len(progress) >= 2 and progress[1]:
         label = f" {progress[2]}" if len(progress) > 2 and progress[2] else ""
-        return f"{step} {num(progress[0])}/{num(progress[1])} ({100 * progress[0] / progress[1]:.0f}%){label}".strip()
-    return f"{experience.get('done', 0)}/{experience.get('total', 0)} steps" + (f", at {step}" if step else "")
+        text = f"{step} {num(progress[0])}/{num(progress[1])} ({100 * progress[0] / progress[1]:.0f}%){label}".strip()
+    else:
+        text = f"{experience.get('done', 0)}/{experience.get('total', 0)} steps" + (f", at {step}" if step else "")
+    return text + _ends(experience)
+
+
+def _ends(experience: dict) -> str:
+    """", ~25 min left" (">= 25 min" when a step to come never ran): the agent's estimate."""
+    ends = experience.get("ends")
+    if experience.get("status") != "running" or not isinstance(ends, dict) or not isinstance(ends.get("at"), (int, float)):
+        return ""
+    left = ends["at"] - time.time()
+    if left < 60:
+        return ", ending"
+    span = f"{left / 60:.0f} min" if left < 5400 else f"{left / 3600:.1f} h" if left < 172800 else f"{left / 86400:.1f} d"
+    return f", {'>=' if ends.get('sure') is False else '~'}{span} left"
 
 
 def _last_values(experience: dict, limit: int = 3) -> str:
