@@ -46,6 +46,7 @@ import re
 import time
 from pathlib import Path
 from .errors import ProjectError  # noqa: F401 - raised here, defined there
+from ._log import read_json
 
 FORMAT = "useml-run/1"
 
@@ -585,11 +586,8 @@ def _git(experience) -> dict | None:
     folders = sorted((experience.folder / "code").glob("*/code.json"))
     if not folders:
         return None
-    try:
-        info = json.loads(folders[-1].read_text())
-    except (OSError, ValueError):
-        return None
-    git = info.get("git") or None
+    info = read_json(folders[-1], {}, meaning="the run's git state is not shown")
+    git = info.get("git") if isinstance(info, dict) else None
     if not git:
         return None
     return {"commit": str(git.get("commit", ""))[:10], "dirty": bool(git.get("dirty"))}

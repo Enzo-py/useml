@@ -45,6 +45,7 @@ from pathlib import Path
 
 from .. import _progress
 from ._files import Files, read
+from .._log import read_json
 from ..errors import DatasetError, ManualDownloadRequired  # noqa: F401 - raised here, defined there
 from ..errors import NotFoundError, UsageError
 
@@ -181,10 +182,8 @@ class Driver:
         return self.root / ".useml" / "state.json"
 
     def _state(self) -> dict:
-        try:
-            return json.loads(self._state_path.read_text())
-        except (OSError, ValueError):
-            return {}
+        state = read_json(self._state_path, {}, meaning="the dataset is treated as never prepared")
+        return state if isinstance(state, dict) else {}
 
     def _save_state(self, **fields) -> None:
         state = self._state()

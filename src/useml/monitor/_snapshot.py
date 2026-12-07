@@ -15,8 +15,8 @@ import subprocess
 import time
 from pathlib import Path
 
+from .._log import logger, read_json, warn_once
 from ._share import Masker, settings as load_settings, wanted
-from .._log import logger
 
 log = logger("monitor.snapshot")
 
@@ -72,26 +72,34 @@ def _tail(path: Path, lines: int) -> list[str]:
 
 def _metrics(step_dir: Path) -> list[dict]:
     points = []
-    index = step_dir / "checkpoints" / "index.json"
-    if index.exists():
-        try:
-            for entry in json.loads(index.read_text()):
-                values = {k: v for k, v in entry.get("metrics", {}).items()
-                          if isinstance(v, (int, float))}
-                if values:
-                    points.append({"step": entry["step"], **values})
-        except (OSError, ValueError, KeyError):
-            pass
+    index = read_json(step_dir / "checkpoints" / "index.json", [],
+                      meaning="its checkpoint metrics are not shown")
+    for entry in index if isinstance(index, list) else []:
+        if isinstance(entry, dict) and "step" in entry:
+            values = {k: v for k, v in (entry.get("metrics") or {}).items()
+                      if isinstance(v, (int, float))}
+            if values:
+                points.append({"step": entry["step"], **values})
     live = step_dir / "metrics.jsonl"
-    if live.exists():
+    try:
+        lines = live.read_text().splitlines()
+    except FileNotFoundError:
+        lines = []
+    except OSError as error:
+        log.warning("%s is unreadable (%s): its curves are not shown", live, error)
+        lines = []
+    for number, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
         try:
-            for line in live.read_text().splitlines():
-                if line.strip():
-                    entry = json.loads(line)
-                    points.append({k: v for k, v in entry.items()
-                                   if isinstance(v, (int, float)) and k != "time"})
-        except (OSError, ValueError):
-            pass
+            entry = json.loads(line)
+        except ValueError:
+            if number < len(lines):           # the last line may be half written: not an error
+                warn_once((str(live), number), "%s: line %d is not JSON, skipped", live, number)
+            continue
+        if isinstance(entry, dict):
+            points.append({k: v for k, v in entry.items()
+                           if isinstance(v, (int, float)) and k != "time"})
     points.sort(key=lambda point: point.get("step", 0))
     if len(points) > MAX_METRIC_POINTS:                     # keep the shape, not every point
         stride = len(points) / MAX_METRIC_POINTS

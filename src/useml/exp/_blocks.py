@@ -87,7 +87,7 @@ import sys
 import threading
 import weakref
 from pathlib import Path
-from .._log import logger
+from .._log import logger, read_json
 
 log = logger("exp.blocks")
 
@@ -931,10 +931,7 @@ def read(folder: Path) -> dict | None:
     path = Path(folder) / "blocks.json"
     if not path.exists() or path.stat().st_size > MAX_SOURCE_BYTES * 3:
         return None
-    try:
-        value = json.loads(path.read_text())
-    except (OSError, ValueError):
-        return None
+    value = read_json(path, None, meaning="the blocks of this step are not shown")
     return value if isinstance(value, dict) and value.get("format") == FORMAT else None
 
 
