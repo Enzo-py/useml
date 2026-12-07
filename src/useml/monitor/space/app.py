@@ -38,6 +38,7 @@ An agent marks a record as kept only when the dashboard answers that it stored i
 from __future__ import annotations
 
 import asyncio
+import copy
 import hashlib
 import hmac
 import json
@@ -56,7 +57,10 @@ OWNER = os.environ.get("SPACE_AUTHOR_NAME", "")
 LOCAL_TOKEN = os.environ.get("USEML_MONITOR_TOKEN", "")
 IN_SPACE = bool(os.environ.get("SPACE_ID"))
 MAX_PUSH_BYTES = 16 * 1024 * 1024
-WAIT_SECONDS = 25.0
+WAIT_SECONDS = 25.0             # useml 2 agents: a wait is held this long
+MAX_HOLD = 55.0                 # a sync is held this long at most (nobody watching)
+WATCH_SECONDS = 30.0            # a page that asked within this is watching
+WATCH_HOLD = 20.0               # a page's watch request is held this long at most
 REFRESH_SECONDS = 12.0          # a full refresh waits this long at most
 LIGHT_REFRESH_SECONDS = 5.0     # an automatic one, this long
 LISTENING_SECONDS = 60.0        # an agent that polled within this is waited for
@@ -76,6 +80,10 @@ _machines: dict = {}        # alias -> {"snapshot", "received", "polled"}
 _pending: dict = {}         # alias -> "full" or "light" when a refresh is asked
 _wake: dict = {}            # alias -> asyncio.Event: a waiting agent has something to do
 _pushed: dict = {}          # alias -> asyncio.Event: a snapshot arrived
+_holding: set = set()       # agents waiting in a held sync right now (connected)
+_rev = 0                    # bumped at every change of any machine
+_changed = None             # asyncio.Event set (and replaced) at every change
+_watch = {"until": 0.0}     # a page is open until then
 _tokens: dict = {}          # sha256(token) -> expiry of a successful check
 _records: dict = {}         # run id -> record (the history of projects)
 _projects: dict = {}        # project name -> its declaration, as last sent
@@ -88,6 +96,27 @@ _code_cache: dict = {}      # hash -> block source, the ones read or received la
 _example_known: set = set() # hashes of the dataset examples in the history (listed, not read)
 _example_cache: dict = {}   # hash -> example preview, the ones read or received lately
 MAX_EXAMPLE_BYTES = 200 * 1024
+
+
+def _notify() -> None:
+    """Release the pages waiting for a change."""
+    global _changed
+    if _changed is not None:
+        _changed.set()
+    _changed = asyncio.Event()
+
+
+def _watched() -> bool:
+    return time.time() < _watch["until"]
+
+
+def _mark_watched() -> None:
+    """A page is open: agents waiting the long way are released to switch to live pace."""
+    was = _watched()
+    _watch["until"] = time.time() + WATCH_SECONDS
+    if not was:
+        for alias in _holding:
+            _event(_wake, alias).set()
 
 
 def _event(table: dict, alias: str) -> asyncio.Event:
@@ -323,16 +352,22 @@ def _lighten(snapshot: dict) -> dict:
     return out
 
 
-def _state(light: bool = False) -> dict:
+def _state(light: bool = False, since: int = 0) -> dict:
+    """Every machine; with `since`, the snapshots of those that changed after that rev
+    only (the others: their presence, the page keeps what it has)."""
     now = time.time()
     machines = []
     for alias, entry in sorted(_machines.items()):
-        snapshot = entry["snapshot"]
-        machines.append({"alias": alias, "received": entry["received"],
-                         "age": now - entry["received"],
-                         "polled_age": now - entry.get("polled", entry["received"]),
-                         "snapshot": _lighten(snapshot) if light else snapshot})
-    return {"now": now, "machines": machines, "space": IN_SPACE, "history": _history_status()}
+        polled = entry.get("polled", entry["received"])
+        machine = {"alias": alias, "received": entry["received"], "rev": entry.get("rev", 0),
+                   "age": now - entry["received"], "polled": polled,
+                   "polled_age": 0.0 if alias in _holding else now - polled}
+        if not since or entry.get("rev", 0) > since:
+            snapshot = entry["snapshot"]
+            machine["snapshot"] = _lighten(snapshot) if light else snapshot
+        machines.append(machine)
+    return {"now": now, "rev": _rev, "since": since, "machines": machines, "space": IN_SPACE,
+            "watched": _watched(), "history": _history_status()}
 
 
 def _light(request: Request) -> bool:
@@ -352,6 +387,25 @@ async def state(request: Request):
     _require(_browser_allowed(request))
     await _history_ready()
     return JSONResponse(_state(_light(request)), headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/watch")
+async def watch(request: Request, since: int = 0):
+    """What changed after rev `since`, as soon as it changes (held up to WATCH_HOLD s).
+    The page calls it in a loop: while it does, the agents run at live pace."""
+    _require(_browser_allowed(request))
+    await _history_ready()
+    _mark_watched()
+    if since and since == _rev:            # nothing new yet: wait for it
+        if _changed is None:
+            _notify()
+        try:
+            await asyncio.wait_for(_changed.wait(), timeout=WATCH_HOLD)
+        except asyncio.TimeoutError:
+            pass
+        _mark_watched()
+    return JSONResponse(_state(_light(request), since if since <= _rev else 0),
+                        headers={"Cache-Control": "no-store"})
 
 
 def _machine_or_404(alias: str) -> dict:
@@ -538,6 +592,7 @@ async def forget(request: Request):
         raise HTTPException(status_code=400, detail="machine expected") from None
     for table in (_machines, _pending, _wake, _pushed):
         table.pop(alias, None)
+    _notify()
     return {"ok": True}
 
 
@@ -559,7 +614,8 @@ async def refresh(request: Request):
     waits = []
     for alias in wanted:
         entry = _machines.get(alias)
-        if entry is None or now - entry.get("polled", 0) > LISTENING_SECONDS:
+        if entry is None or (alias not in _holding
+                             and now - entry.get("polled", 0) > LISTENING_SECONDS):
             continue
         _pending[alias] = "full" if full or _pending.get(alias) == "full" else "light"
         _event(_pushed, alias).clear()
@@ -575,19 +631,172 @@ async def refresh(request: Request):
 
 
 # ── the agent side ────────────────────────────────────────────────────────────
+# Since useml 3: ONE request, `POST /agent/sync`, carrying a patch of what changed (or the
+# whole snapshot) and held until there is something to tell the agent. The two older
+# requests (`/agent/wait`, `/agent/push`) stay for agents of useml 2 until they update.
+
+# The patches: the same rules as useml/monitor/_delta.py (this app never installs useml;
+# tests/test_monitor_delta.py checks both agree).
+
+class PatchError(ValueError):
+    pass
+
+
+def _keyed(snapshot: dict) -> dict:
+    out = dict(snapshot)
+    order, by_name = [], {}
+    for experience in out.pop("experiences", None) or []:
+        name = str(experience.get("name"))
+        while name in by_name:
+            name += "'"
+        by_name[name] = experience
+        order.append(name)
+    out["experiences"], out["experience_order"] = by_name, order
+    return out
+
+
+def _unkeyed(state: dict) -> dict:
+    out = {key: value for key, value in state.items() if key != "experience_order"}
+    by_name = state.get("experiences") or {}
+    order = [name for name in state.get("experience_order") or [] if name in by_name]
+    order += [name for name in by_name if name not in order]
+    out["experiences"] = [by_name[name] for name in order]
+    return out
+
+
+def _apply(state, patch: list):
+    state = copy.deepcopy(state)
+    for operation in patch:
+        if not isinstance(operation, list) or len(operation) < 2 or not isinstance(operation[1], list):
+            raise PatchError(f"not an operation: {operation!r:.80}")
+        kind, path = operation[0], operation[1]
+        if not path:                       # the whole value
+            if kind == "set":
+                state = copy.deepcopy(operation[2])
+            elif kind == "add" and isinstance(state, list):
+                state.extend(copy.deepcopy(operation[2]))
+            else:
+                raise PatchError(f"{kind} needs a path")
+            continue
+        parent = state
+        for key in path[:-1]:
+            if not isinstance(parent, dict) or key not in parent:
+                raise PatchError(f"no {path!r:.80}")
+            parent = parent[key]
+        if not isinstance(parent, dict):
+            raise PatchError(f"not a dict at {path[:-1]!r:.80}")
+        last = path[-1]
+        if kind == "set":
+            parent[last] = copy.deepcopy(operation[2])
+        elif kind == "del":
+            parent.pop(last, None)
+        elif kind == "add":
+            if not isinstance(parent.get(last), list):
+                raise PatchError(f"no list at {path!r:.80}")
+            parent[last].extend(copy.deepcopy(operation[2]))
+        else:
+            raise PatchError(f"unknown operation {kind!r:.20}")
+    return state
+
+
+def _store(alias: str, state: dict) -> int:
+    """Keep a machine's new state (keyed form); tell the pages watching. Returns its rev."""
+    global _rev
+    _rev += 1
+    now = time.time()
+    _machines[alias] = {"keyed": state, "snapshot": _unkeyed(state), "received": now,
+                        "polled": now, "rev": _rev}
+    _event(_pushed, alias).set()
+    _notify()
+    return _rev
+
+
+async def _keep_from(body: dict, state: dict | None) -> list:
+    records = body.get("records") or []
+    declarations = (state or {}).get("projects") or []
+    code = body.get("code") if isinstance(body.get("code"), dict) else {}
+    examples = body.get("examples") if isinstance(body.get("examples"), dict) else {}
+    if not (records or declarations or code or examples):
+        return []
+    return await _keep(records if isinstance(records, list) else [],
+                       declarations if isinstance(declarations, list) else [], code, examples)
+
+
+async def _hold(alias: str, seconds: float) -> None:
+    """Wait until there is something for this agent (a refresh; a page that opens while
+    it waits the long way), at most `seconds`."""
+    if seconds <= 0 or _pending.get(alias):
+        return
+    wake = _event(_wake, alias)
+    wake.clear()
+    _holding.add(alias)
+    try:
+        await asyncio.wait_for(wake.wait(), timeout=seconds)
+    except asyncio.TimeoutError:
+        pass
+    finally:
+        _holding.discard(alias)
+
+
+async def _body(request: Request) -> dict:
+    raw = await request.body()
+    if len(raw) > MAX_PUSH_BYTES:
+        raise HTTPException(status_code=413, detail="snapshot too large")
+    try:
+        body = json.loads(raw)
+        body["machine"] = str(body["machine"])[:64]
+    except (ValueError, KeyError, TypeError):
+        raise HTTPException(status_code=400, detail="bad request") from None
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="bad request")
+    return body
+
+
+@app.post("/agent/sync")
+async def agent_sync(request: Request):
+    """{machine, hold, whole | patch + base, full, records, code, examples} →
+    {rev, resync, command, full, watched, stored, history}."""
+    _require(_agent_allowed(request))
+    body = await _body(request)
+    alias = body["machine"]
+    entry = _machines.get(alias)
+    state, resync = None, False
+    if isinstance(body.get("whole"), dict):
+        state = body["whole"]
+    elif "patch" in body:
+        if entry is None or entry.get("rev") != body.get("base") or "keyed" not in entry:
+            resync = True                  # restarted, forgotten, or an update was lost
+        else:
+            try:
+                state = _apply(entry["keyed"], body["patch"])
+            except PatchError:
+                resync = True
+    if state is not None:
+        _store(alias, state)
+    elif entry is not None:
+        entry["polled"] = time.time()
+    stored = [] if resync else await _keep_from(body, state)
+    if not resync:
+        try:
+            hold = min(float(body.get("hold") or 0), MAX_HOLD)
+        except (TypeError, ValueError):
+            hold = 0.0
+        await _hold(alias, hold)
+    if alias in _machines:
+        _machines[alias]["polled"] = time.time()
+    kind = _pending.pop(alias, None)
+    return {"ok": True, "rev": (_machines.get(alias) or {}).get("rev"), "resync": resync,
+            "command": "refresh" if kind else "none", "full": kind == "full",
+            "watched": _watched(), "stored": stored, "history": bool(_history["where"])}
+
 
 @app.get("/agent/wait")
 async def agent_wait(request: Request, machine: str):
+    """useml 2 agents: wait for a refresh, up to WAIT_SECONDS."""
     _require(_agent_allowed(request))
     if machine in _machines:
         _machines[machine]["polled"] = time.time()
-    wake = _event(_wake, machine)
-    if not _pending.get(machine):
-        wake.clear()
-        try:
-            await asyncio.wait_for(wake.wait(), timeout=WAIT_SECONDS)
-        except asyncio.TimeoutError:
-            pass
+    await _hold(machine, WAIT_SECONDS)
     kind = _pending.pop(machine, None)
     if kind:
         return {"command": "refresh", "full": kind == "full"}
@@ -596,38 +805,25 @@ async def agent_wait(request: Request, machine: str):
 
 @app.post("/agent/push")
 async def agent_push(request: Request):
+    """useml 2 agents: a whole snapshot (light ones keep the heavy fields of the last full)."""
     _require(_agent_allowed(request))
-    raw = await request.body()
-    if len(raw) > MAX_PUSH_BYTES:
-        raise HTTPException(status_code=413, detail="snapshot too large")
-    try:
-        body = json.loads(raw)
-        alias = str(body["machine"])[:64]
-        snapshot = body["snapshot"]
-    except (ValueError, KeyError, TypeError):
-        raise HTTPException(status_code=400, detail="bad snapshot") from None
-    previous = _machines.get(alias, {}).get("snapshot") or {}
+    body = await _body(request)
+    alias, snapshot = body["machine"], body.get("snapshot")
+    if not isinstance(snapshot, dict):
+        raise HTTPException(status_code=400, detail="bad snapshot")
+    state = _keyed(snapshot)
+    previous = (_machines.get(alias) or {}).get("keyed") or {}
     if not body.get("full"):
-        # A light snapshot (heartbeat): keep the heavy fields of the last full one.
-        former = {e.get("name"): e for e in previous.get("experiences", [])}
-        for experience in snapshot.get("experiences", []):
-            old = former.get(experience.get("name"), {})
+        former = previous.get("experiences") or {}
+        for name, experience in state["experiences"].items():
+            old = former.get(name, {})
             for key in HEAVY:
                 if key not in experience and key in old:
                     experience[key] = old[key]
-        if "setup" not in snapshot and "setup" in previous:
-            snapshot["setup"] = previous["setup"]
-    _machines[alias] = {"snapshot": snapshot, "received": time.time(),
-                        "polled": time.time()}
-    _event(_pushed, alias).set()
-    stored = []
-    records = body.get("records") or []
-    declarations = snapshot.get("projects") or []
-    code = body.get("code") if isinstance(body.get("code"), dict) else {}
-    examples = body.get("examples") if isinstance(body.get("examples"), dict) else {}
-    if records or declarations or code or examples:
-        stored = await _keep(records if isinstance(records, list) else [],
-                             declarations if isinstance(declarations, list) else [], code, examples)
+        if "setup" not in state and "setup" in previous:
+            state["setup"] = previous["setup"]
+    _store(alias, state)
+    stored = await _keep_from(body, state)
     return {"ok": True, "history": bool(_history["where"]), "stored": stored}
 
 

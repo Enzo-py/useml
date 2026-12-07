@@ -45,16 +45,9 @@ from pathlib import Path
 
 from .. import _progress
 from ._files import Files, SchemaError, read
+from ..errors import DatasetError, ManualDownloadRequired  # noqa: F401 - raised here, defined there
 
 _REGISTRY: dict = {}
-
-
-class DatasetError(RuntimeError):
-    pass
-
-
-class ManualDownloadRequired(DatasetError):
-    """A source the user must fetch by hand (licence, login, rate limit)."""
 
 
 @dataclass(frozen=True)

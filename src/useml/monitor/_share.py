@@ -10,8 +10,8 @@
     roots = []                             # experiences folders (default: this project's)
     log_lines = 30
     redact = []                            # more strings replaced by <redacted>
-    heartbeat = 60                         # seconds between unrequested snapshots
-    min_interval = 10                      # at most one push per 10 s when things change
+    heartbeat = 60                         # nobody watching: one exchange a minute at most
+    live_interval = 1.5                    # a page open: changes reach it this fast
 
 `useml monitor snapshot` prints exactly what would be sent with these settings.
 
@@ -94,7 +94,7 @@ def settings() -> dict:
         "log_lines": int(table.get("log_lines", 30)),
         "redact": [str(item) for item in table.get("redact", []) if str(item)],
         "heartbeat": float(table.get("heartbeat", 60)),
-        "min_interval": float(table.get("min_interval", 10)),
+        "live_interval": min(10.0, max(0.5, float(table.get("live_interval", 1.5)))),
     }
 
 

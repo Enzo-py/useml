@@ -27,15 +27,12 @@ import re
 import time
 import urllib.parse
 import urllib.request
+from .errors import InfoError  # noqa: F401 - raised here, defined there
 
 LOWER_IS_BETTER = re.compile(r"(loss|error|err\b|perplexity|ppl|mse|mae|rmse|wer|cer|fid|"
                              r"time|seconds|latency|memory|regret|distance)", re.I)
 ENDED = ("done", "failed", "died", "stopped")
 SILENT_AFTER = 180
-
-
-class InfoError(RuntimeError):
-    pass
 
 
 # ── where the data comes from ─────────────────────────────────────────────────

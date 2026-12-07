@@ -24,6 +24,7 @@ import difflib
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
+from ..errors import SchemaError  # noqa: F401 - raised here, defined there
 
 FORMATS = ("csv", "tsv", "json", "jsonl", "json_dict", "parquet")
 
@@ -45,10 +46,6 @@ def _json(value):
 
 _CONVERTERS = {"int": int, "float": float, "str": str, "bool": _boolean, "json": _json,
                int: int, float: float, str: str, bool: _boolean}
-
-
-class SchemaError(ValueError):
-    """A declared file or column that the data does not have."""
 
 
 @dataclass(frozen=True)

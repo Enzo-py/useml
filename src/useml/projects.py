@@ -45,6 +45,7 @@ import math
 import re
 import time
 from pathlib import Path
+from .errors import ProjectError  # noqa: F401 - raised here, defined there
 
 FORMAT = "useml-run/1"
 
@@ -825,10 +826,6 @@ def runs(start=None, *, ended_only: bool = True) -> list[dict]:
 # ── changing the declaration without opening the file ────────────────────────
 
 NAME = re.compile(r"[A-Za-z0-9_-]+")
-
-
-class ProjectError(ValueError):
-    pass
 
 
 def project_file(start=None) -> tuple[Path, str]:

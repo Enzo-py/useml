@@ -46,6 +46,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from ._spaces import Space, cost_rank
+from ..errors import UndeclaredSpaceError  # noqa: F401 - raised here, defined there
 
 INLINE_LIMIT = 64 * 1024
 SCHEMA_VERSION = 3
@@ -106,10 +107,6 @@ CREATE TABLE IF NOT EXISTS spaces (
     declared REAL NOT NULL
 );
 """
-
-
-class UndeclaredSpaceError(KeyError):
-    pass
 
 
 def canonical_key(key) -> str:

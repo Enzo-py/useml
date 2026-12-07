@@ -32,10 +32,7 @@ from ._processor import Processor, resolve
 from ._sources import Source, as_source
 from ._table import FLOAT_STORED, Table
 from ._view import Processed
-
-
-class BudgetError(RuntimeError):
-    """Writing this table would exceed the free disk or the `[data] max_size` budget."""
+from ..errors import BudgetError  # noqa: F401 - raised here, defined there
 
 
 def table_for(processor: Processor, params: dict) -> Table:

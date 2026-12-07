@@ -23,6 +23,7 @@ import re
 import shutil
 import sys
 from pathlib import Path
+from .errors import SettingsError  # noqa: F401 - raised here, defined there
 
 SCHEMA = {
     "root": ("path", "the cache root of this machine"),
@@ -45,13 +46,9 @@ SCHEMA = {
     "monitor.roots": ("list", "experiences folders reported"),
     "monitor.log_lines": ("int", "log lines sent"),
     "monitor.redact": ("list", "more strings masked"),
-    "monitor.heartbeat": ("number", "seconds between unrequested snapshots"),
-    "monitor.min_interval": ("number", "minimum seconds between pushes on change"),
+    "monitor.heartbeat": ("number", "nobody watching: seconds between two signs of life (60)"),
+    "monitor.live_interval": ("number", "a page open: seconds for a change to reach it (1.5)"),
 }
-
-
-class SettingsError(ValueError):
-    pass
 
 
 def _toml_loads(text: str) -> dict:

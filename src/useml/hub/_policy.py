@@ -36,6 +36,7 @@ import threading
 import traceback
 import warnings
 import weakref
+from ..errors import ParallelDownloadError  # noqa: F401 - raised here, defined there
 
 _ORIGINAL_HUB_THREAD_MAP = None        # huggingface_hub's parallel thread_map
 _ORIGINAL_DATASETS_THREAD_MAP = None   # datasets' own, separate parallel thread_map
@@ -238,10 +239,6 @@ _thread_sockets: dict = {}
 # to a `weakref.finalize`, which releases the count on close() OR on garbage collection,
 # exactly once (a socket collected without close() must not stay counted forever).
 _tracked_sockets: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
-
-
-class ParallelDownloadError(RuntimeError):
-    """A second thread tried to open a network connection while another holds one."""
 
 
 def _is_local_address(address) -> bool:
