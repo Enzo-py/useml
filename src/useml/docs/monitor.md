@@ -18,13 +18,25 @@ your phone / laptop ── HTTPS ──▶ private Space ◀── HTTPS (outgoi
 - **Refresh**: the page asks every agent for a snapshot now. The agent is already
   waiting, so the answer comes back in about a second plus the network time.
 
-The page refreshes **by itself every 10 s** (5 s to 1 min, or off: the menu next to the
-button). These automatic refreshes ask for a light snapshot: status, progress, steps,
-curves, log and machine resources, without results, figures, configs and setup. The
-**Refresh** button (or the `R` key) asks for everything. The page pauses while its tab
-is hidden. Without any page open, the agent still sends a light snapshot when something
-changes (at most every 10 s) and a heartbeat every 60 s. A machine that stops talking
-for 3 minutes is shown as **no signal**: you see it even if the whole machine died.
+The page is **live**: what changes on a machine (a step, a log line, a point of a curve,
+the progress bar) shows up within a second or two, without reloading. It works in two
+paces, chosen by the dashboard:
+
+- **someone watches** (a page is open and its tab visible): each agent checks its
+  experiences every `live_interval` seconds (1.5) and sends what changed, only that;
+- **nobody watches**: each agent sends a sign of life once a minute, with the changes
+  of that minute if there were any. Opening a page switches every agent to the live
+  pace at once.
+
+Either way an agent holds ONE outgoing HTTPS connection and makes one request at a time:
+no port, no second thread, nothing that looks like a scan. What travels is a patch of
+what changed (a new log line, the new points of a curve), not the whole snapshot; the
+whole snapshot is sent only when the dashboard lost its copy (a restart).
+
+Live updates are light: status, progress, steps, curves, log and machine resources,
+without results, figures, configs and setup. The **Refresh** button (or the `R` key)
+asks for everything. The menu next to it pauses live updates; a hidden tab pauses them
+too. A machine that stops talking for 3 minutes is shown as **no signal**: you see it even if the whole machine died.
 
 ## Reading the dashboard
 
@@ -111,8 +123,8 @@ experiences = ["*"]                # e.g. ["vision/*"] to report only some
 roots = []                         # experiences folders (default: the current project's)
 log_lines = 30
 redact = []                        # more strings to mask, e.g. a project name
-heartbeat = 60
-min_interval = 10
+heartbeat = 60                     # nobody watching: one sign of life a minute
+live_interval = 1.5                # a page open: changes reach it this fast (0.5 to 10)
 ```
 
 | Group | What it sends |

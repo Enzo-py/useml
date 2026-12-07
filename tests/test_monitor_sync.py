@@ -173,3 +173,23 @@ def test_a_change_reaches_the_page_within_seconds_over_one_connection(experience
     finally:
         agent.running = False
         thread.join(10)
+
+
+def test_the_page_is_one_document_with_its_static_files_inlined(monkeypatch):
+    app = load_app(monkeypatch)
+    html = TestClient(app.app).get("/?token=local-secret").text
+    assert 'src="static/' not in html and 'href="static/' not in html   # the signed frame
+    assert "function follow()" in html and ".drawer-body" in html
+    from useml.monitor._view import assemble
+
+    assert assemble(monitor.space_folder() / "index.html") == html
+    names = {op.path_in_repo for op in monitor.space_operations()} if _has_hub() else set()
+    assert not names or "static/01-core.js" in names
+
+
+def _has_hub() -> bool:
+    try:
+        import huggingface_hub  # noqa: F401
+    except ImportError:
+        return False
+    return True

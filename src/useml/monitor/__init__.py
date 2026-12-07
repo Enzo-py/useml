@@ -43,6 +43,8 @@ def space_operations() -> list:
     folder = space_folder()
     operations = [CommitOperationAdd(path_in_repo=name, path_or_fileobj=str(folder / name))
                   for name in SPACE_FILES]
+    operations += [CommitOperationAdd(path_in_repo=f"static/{path.name}", path_or_fileobj=str(path))
+                   for path in sorted((folder / "static").iterdir()) if path.is_file()]
     operations += [CommitOperationAdd(path_in_repo=f"docs/{path.name}",
                                       path_or_fileobj=str(path))
                    for path in sorted(docs_folder().glob("*.md"))]
@@ -116,7 +118,7 @@ def deploy(space: str | None = None, *, history: bool = True) -> dict:
     from huggingface_hub import CommitOperationDelete
     operations += [CommitOperationDelete(path_in_repo=path)            # a page removed since
                    for path in api.list_repo_files(repo_id, repo_type="space")
-                   if path.startswith("docs/") and path not in sent]
+                   if path.startswith(("docs/", "static/")) and path not in sent]
     api.create_commit(repo_id, repo_type="space", operations=operations,
                       commit_message="useml monitor dashboard")
     recorded = _record_space(repo_id)

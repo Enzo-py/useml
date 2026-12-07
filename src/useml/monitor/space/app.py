@@ -328,10 +328,32 @@ def _history_status() -> dict:
 
 # ── the browser side ──────────────────────────────────────────────────────────
 
+# The page is written as index.html + static/ (a stylesheet, scripts by subject) and sent
+# as ONE document: inside the huggingface.co frame, a private Space accepts only requests
+# that carry its signed key, which a <script src> would not.
+_STATIC = re.compile(r'<script src="static/([\w.-]+\.js)"></script>|'
+                     r'<link rel="stylesheet" href="static/([\w.-]+\.css)">')
+
+
+def page(folder: Path = HERE) -> str:
+    """index.html with its static files inlined."""
+    def inline(match: re.Match) -> str:
+        script, style = match.groups()
+        text = (folder / "static" / (script or style)).read_text(encoding="utf-8")
+        return f"<script>\n{text}</script>" if script else f"<style>\n{text}</style>"
+
+    return _STATIC.sub(inline, (folder / "index.html").read_text(encoding="utf-8"))
+
+
+_PAGE: dict = {}
+
+
 @app.get("/", response_class=HTMLResponse)
 async def index(request: Request):
     _require(_browser_allowed(request))
-    response = HTMLResponse((HERE / "index.html").read_text(encoding="utf-8"))
+    if "html" not in _PAGE or not IN_SPACE:          # locally: the files as they are now
+        _PAGE["html"] = page()
+    response = HTMLResponse(_PAGE["html"])
     if not IN_SPACE and request.query_params.get("token"):
         response.set_cookie("useml_monitor", request.query_params["token"], httponly=True,
                             samesite="strict")
@@ -390,17 +412,17 @@ async def state(request: Request):
 
 
 @app.get("/api/watch")
-async def watch(request: Request, since: int = 0):
+async def watch(request: Request, since: int = 0, hold: float = WATCH_HOLD):
     """What changed after rev `since`, as soon as it changes (held up to WATCH_HOLD s).
     The page calls it in a loop: while it does, the agents run at live pace."""
     _require(_browser_allowed(request))
     await _history_ready()
     _mark_watched()
-    if since and since == _rev:            # nothing new yet: wait for it
+    if since and since == _rev and hold > 0:   # nothing new yet: wait for it
         if _changed is None:
             _notify()
         try:
-            await asyncio.wait_for(_changed.wait(), timeout=WATCH_HOLD)
+            await asyncio.wait_for(_changed.wait(), timeout=max(0.0, min(hold, WATCH_HOLD)))
         except asyncio.TimeoutError:
             pass
         _mark_watched()

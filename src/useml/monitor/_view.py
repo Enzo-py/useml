@@ -15,6 +15,7 @@ another program or web page of this computer cannot read the dashboard through i
 from __future__ import annotations
 
 import hmac
+import re
 import secrets
 import threading
 import urllib.error
@@ -29,6 +30,20 @@ COOKIE = "useml_view"
 #: One request to the Space at a time: useml's network guard allows one thread with open
 #: connections (the download policy), and the page asks several things at once.
 _UPSTREAM = threading.Lock()
+
+
+_STATIC = re.compile(r'<script src="static/([\w.-]+\.js)"></script>|'
+                     r'<link rel="stylesheet" href="static/([\w.-]+\.css)">')
+
+
+def assemble(page: Path) -> str:
+    """The page with its static files inlined (as the dashboard sends it: space/app.py)."""
+    def inline(match: re.Match) -> str:
+        script, style = match.groups()
+        text = (page.parent / "static" / (script or style)).read_text(encoding="utf-8")
+        return f"<script>\n{text}</script>" if script else f"<style>\n{text}</style>"
+
+    return _STATIC.sub(inline, page.read_text(encoding="utf-8"))
 
 
 def _handler(*, remote: str, hf_token: str, key: str, page: Path):
@@ -68,7 +83,7 @@ def _handler(*, remote: str, hf_token: str, key: str, page: Path):
                 if query.get("token"):
                     extra["Set-Cookie"] = f"{COOKIE}={key}; HttpOnly; SameSite=Strict; Path=/"
                 try:
-                    body = page.read_bytes()                 # read again: edits show on reload
+                    body = assemble(page).encode()           # read again: edits show on reload
                 except OSError as error:
                     return self._send(500, f"cannot read {page}: {error}".encode(), "text/plain")
                 return self._send(200, body, "text/html; charset=utf-8", extra)
@@ -76,6 +91,10 @@ def _handler(*, remote: str, hf_token: str, key: str, page: Path):
                 return self._send(405, b'{"detail":"read only: useml monitor view does not change the dashboard"}')
             # Forward, without the local key, with the Hugging Face token of this machine.
             kept = [(k, v) for k, v in urllib.parse.parse_qsl(url.query, keep_blank_values=True) if k != "token"]
+            if url.path == "/api/watch":
+                # Requests to the Space go one at a time here: a watch held 20 s would hold
+                # the page's other requests too. Asked without waiting, the page paces itself.
+                kept.append(("hold", "0"))
             target = remote + url.path + (f"?{urllib.parse.urlencode(kept)}" if kept else "")
             length = int(self.headers.get("Content-Length") or 0)
             body = self.rfile.read(length) if length else (b"{}" if method == "POST" else None)
