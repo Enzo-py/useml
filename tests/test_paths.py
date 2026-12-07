@@ -33,6 +33,7 @@ def test_apply_points_every_variable_under_the_root(root):
 
 
 def test_a_variable_already_outside_the_home_is_kept(tmp_path, root, monkeypatch):
+    monkeypatch.setattr(paths, "TEMPORARY_FOLDERS", ())    # pytest's tmp_path may be in /tmp
     chosen = tmp_path / "bigdisk" / "hf"
     monkeypatch.setenv("HF_HOME", str(chosen))
     paths.apply()

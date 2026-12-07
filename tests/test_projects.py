@@ -562,6 +562,7 @@ def test_library_classes_have_no_source():
 
     assert own_source(collections.OrderedDict) is None              # the standard library
     assert own_source(pytest.fixture.__class__) is None
+    pytest.importorskip("torch")
     assert own_source(steps.TinyNet)[0].startswith("class TinyNet")
 
 

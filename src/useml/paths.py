@@ -148,9 +148,12 @@ def configured_choices() -> dict[str, str]:
 
 # ── applying it ───────────────────────────────────────────────────────────────
 
+TEMPORARY_FOLDERS = ("/tmp", "/var/tmp")      # wiped by reboots or cleaners: no cache there
+
+
 def is_under_home_or_temporary(value) -> bool:
     path = Path(value).expanduser().resolve()
-    protected = [Path.home().resolve(), Path("/tmp").resolve(), Path("/var/tmp").resolve()]
+    protected = [Path.home().resolve(), *(Path(f).resolve() for f in TEMPORARY_FOLDERS)]
     return any(path == folder or folder in path.parents for folder in protected)
 
 

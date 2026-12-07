@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import os
 import platform
 import sys
@@ -87,12 +88,14 @@ def test_full_snapshot_has_every_group(experiences):
 def test_masking_leaves_no_path_host_or_user(experiences, tmp_path):
     text = json.dumps(monitor.snapshot())
     assert "<project>" in text                         # the step printed its folder
-    for secret in (str(tmp_path), str(experiences), str(Path.home()), platform.node(),
-                   "secretproject"):
+    for secret in (str(tmp_path), str(experiences), str(Path.home()), "secretproject"):
         assert secret not in text, secret
+    host = platform.node()            # a short one ("vm") can sit inside a base64 figure
+    assert not re.search(rf"\b{re.escape(host)}\b", text) if len(host) <= 2 else host not in text
     import getpass
 
-    assert getpass.getuser() not in text
+    if getpass.getuser() != "root":    # as root, "root" is also a setting's name
+        assert getpass.getuser() not in text
 
 
 def test_code_and_packages_never_leave(experiences):

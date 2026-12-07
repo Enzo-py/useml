@@ -155,10 +155,12 @@ class Masker:
         home = str(Path.home())
         pairs += [(str(Path(home).resolve()), "~"), (home, "~")]
         host = platform.node()
+        short_hosts = []
         if host:
             pairs.append((host, "<host>"))
             if "." in host:
                 pairs.append((host.split(".")[0], "<host>"))
+            short_hosts = [h for h in {host, host.split(".")[0]} if 0 < len(h) <= 2]
         pairs += [(item, "<redacted>") for item in extra]
         # Longest first: a project inside the home becomes <project>, not ~/…
         self.pairs = sorted({(a, b) for a, b in pairs if a and len(a) > 2},
@@ -168,6 +170,9 @@ class Masker:
         except Exception:                                        # noqa: BLE001
             user = ""
         self.user = re.compile(rf"\b{re.escape(user)}\b") if len(user) > 2 else None
+        # A very short host name ("vm") is masked as a word only: as a substring it would
+        # eat letters of ordinary words.
+        self.short_hosts = [re.compile(rf"\b{re.escape(h)}\b") for h in short_hosts]
 
     def text(self, value: str) -> str:
         for needle, replacement in self.pairs:
@@ -175,6 +180,8 @@ class Masker:
                 value = value.replace(needle, replacement)
         if self.user is not None:
             value = self.user.sub("<user>", value)
+        for pattern in self.short_hosts:
+            value = pattern.sub("<host>", value)
         return value
 
     def apply(self, value):
