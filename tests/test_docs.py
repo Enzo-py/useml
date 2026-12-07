@@ -13,7 +13,7 @@ import pytest
 
 from useml import cli
 
-DOCS = Path(cli.__file__).resolve().parent / "docs"
+DOCS = cli.docs_folder()
 GUIDES = sorted(DOCS.glob("*.md"))
 
 
