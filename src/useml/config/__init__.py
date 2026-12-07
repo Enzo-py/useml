@@ -6,6 +6,7 @@
     model = config.load("resnet_ft", optimizer={"lr": 0.1}) # one setting, merged
     sc   = config.load("accuracy", model="resnet_ft")               # fills the object slot
     config.ls(); print(config.describe("resnet_ft")); config.find("a3f9c21e")
+    config.catalogue()                     # every config, run or not: types, refs, meta
     config.create("small", MyModel(hidden=64))            # the inverse
     config.diff("resnet_ft", model)
 
@@ -109,6 +110,13 @@ def find(config_hash: str, kind: str | None = None) -> list[dict]:
     return library().find(config_hash, kind)
 
 
+def catalogue(*, kinds=None, resolve: bool = False) -> list[dict]:
+    """Every config of the library, run or not (see `_catalogue`)."""
+    from ._catalogue import catalogue as _catalogue
+
+    return _catalogue(library(), kinds=kinds, resolve=resolve)
+
+
 def get_config(instance, **options) -> Config:
     return _write.get_config(library(), instance, **options)
 
@@ -122,6 +130,6 @@ def diff(a, b, *, build: bool = True) -> dict:
 
 
 load.__doc__ = Library.load.__doc__
-__all__ = ["load", "load_raw", "ls", "describe", "find", "get_config", "create", "diff",
+__all__ = ["load", "load_raw", "ls", "catalogue", "describe", "find", "get_config", "create", "diff",
            "use", "library", "register", "Library", "Config", "ConfigError", "merge",
            "expand_dotted", "parse_override", "summarize_overrides", "DEFAULT_META_FIELDS"]

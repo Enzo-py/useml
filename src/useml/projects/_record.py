@@ -35,10 +35,13 @@ def record(experience, project: dict | None = None, *, machine: str | None = Non
     state = experience.state
     steps = experience.steps()
     drawn, summary = curves(experience)
+    imported = spec.get("imported") or None        # adopted from another system, or a store
     try:
         ended = (experience.folder / "state.json").stat().st_mtime
     except OSError:
         ended = None
+    if imported or spec.get("origin"):
+        ended = state.get("finished") or ended  # its own date, not the day it was imported
     started = state.get("started")
     error = None
     if state.get("status") in ("failed", "died", "stopped"):
@@ -57,7 +60,13 @@ def record(experience, project: dict | None = None, *, machine: str | None = Non
         "format": FORMAT, "id": run_id(name or "", experience), "project": name,
         "method": method_of(experience.name, spec, project), "experience": experience.name,
         "note": spec.get("note", ""), "tags": spec.get("tags") or {},
-        "run": spec.get("fingerprint"), "version": _code_version(spec), "git": _git(experience),
+        "run": spec.get("fingerprint"), "version": _code_version(spec),
+        "git": _git(experience) or _imported_git(imported),
+        **({"origin": spec["origin"]} if spec.get("origin") else {}),
+        **({"imported": {k: imported.get(k) for k in ("date", "commit", "name")}}
+           if imported else {}),
+        **({"source": {k: spec["source"].get(k) for k in ("kind", "path", "sha")}}
+           if isinstance(spec.get("source"), dict) else {}),
         "status": state.get("status", "new"), "started": started, "ended": ended,
         "seconds": (ended - started) if ended and started else None,
         "machine": machine, "useml": __version__, "recorded": time.time(),
@@ -78,6 +87,12 @@ def record(experience, project: dict | None = None, *, machine: str | None = Non
         **({"results_dropped": dropped[0]} if dropped[0] else {}),
         "curves": drawn, "configs": _configs(spec), "datasets": _data(spec), "error": error,
     }
+
+
+def _imported_git(imported: dict | None) -> dict | None:
+    if not imported or not imported.get("commit"):
+        return None
+    return {"commit": str(imported["commit"])[:10], "dirty": None}
 
 
 def runs(start=None, *, ended_only: bool = True) -> list[dict]:

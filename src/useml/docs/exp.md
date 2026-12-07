@@ -121,6 +121,50 @@ What a step returns is saved by type:
 
 `exp.register_saver(kind, predicate, save, load)` teaches it another type.
 
+## Runs made elsewhere: record, adopt, import
+
+Not every number comes from a declared experience. Three ways bring the others in; each
+writes a real experience, so `exp.get`, `useml project show` and the dashboard read it
+like any run, and its record says where it came from (`origin`).
+
+```python
+# in a notebook or a script: a run made by hand
+exp.record("atia/table3", step="siglip", factors={"res": 512},
+           results={"auc": 0.91}, figures={"roc": fig})       # fig: matplotlib, or a file
+```
+
+The notebook (or script) is fingerprinted (its code cells only: outputs and counters do
+not count) and the git state recorded, as for a launched run; `source=` names the file
+when it cannot be found. Recording again under the same name and step replaces that step
+(the former folder is set aside, never deleted); another `step=` is added beside it.
+
+```python
+# a folder of another system, read as useml outputs; nothing in it changes
+exp.adopt("experiences/reb-edges-v7", outputs={"model": "best.pt"},
+          config="siglip_512_map")                 # -> experience "legacy/reb-edges-v7"
+model = exp.get("legacy/reb-edges-v7/model")       # the config built, the weights loaded
+```
+
+- `outputs`: `{step: file or folder inside it}` (default: the whole folder, `output`).
+- `exp.get` reads a file by its suffix (`.json`, `.yaml`, `.npy`/`.npz`, `.pt`/`.pth`/
+  `.ckpt`/`.bin`, `.safetensors`, `.pkl`), a folder as its path; `loader="pkg.io:read"`
+  calls a function of yours with the path; `config=` builds that config and loads the
+  weights into it (a checkpoint dict: its `state_dict` / `model` entry).
+- Its numbers: the JSON files whose name says result, score, metric, eval or summary
+  become a `results` step (or pass `results=`).
+- The date and the commit come from its `experience.json` when it says them
+  (created / started / date; commit / git.commit), else from the folder.
+
+```bash
+useml exp import                     # every former experience, adopted as legacy/<name>
+useml exp import --dry-run           # what it would adopt
+useml exp import --store results/scores   # and the JSON cells of a store space, one run
+useml exp adopt path/to/folder --name legacy/x --output model=best.pt --config my_model
+```
+
+`exp.import_legacy()` and `exp.import_store(space)` do the same from Python. Former
+experiences already adopted are skipped (`--again` adopts them again).
+
 ## Inside a step: `ctx`
 
 A step function with a parameter named `ctx` receives a context:

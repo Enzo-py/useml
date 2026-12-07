@@ -6,7 +6,8 @@ function renderRun() {
   if (!run) { $("drawerTitle").textContent = "Run"; $("tabs").replaceChildren(); body.replaceChildren(el("div", {class: "loading"}, projectPage ? "This run is not kept." : "Loading…")); return; }
   $("drawerTitle").textContent = run.experience;
   $("drawerPill").replaceChildren(pill(run.status));
-  $("drawerSub").textContent = [run.method || "(unassigned)", run.machine, run.ended ? new Date(run.ended * 1000).toLocaleString() : null,
+  const origin = {recorded: "recorded by hand", adopted: "adopted from the former system", imported: "imported"}[run.origin];
+  $("drawerSub").textContent = [origin, run.method || "(unassigned)", run.machine, run.ended ? new Date(run.ended * 1000).toLocaleString() : null,
                                 run.seconds ? duration(run.seconds) : null, `v${run.version}`].filter(Boolean).join(" · ");
   const tabs = [["overview", "Overview"]];
   if (Object.keys(run.curves || {}).length) tabs.push(["metrics", "Curves"]);
@@ -27,7 +28,10 @@ function renderRun() {
       el("span", {class: "mark"}, s.done ? "✓" : String(i + 1)), el("span", {}, s.name), el("span", {class: "small muted"}, s.done ? duration(s.seconds) : ""),
       el("span", {class: "fn"}, s.function))))));
     const more = [["datasets", (run.datasets || []).join(", ")], ["commit", run.git ? `${run.git.commit}${run.git.dirty ? " (uncommitted changes)" : ""}` : null],
-                  ["tags", Object.keys(run.tags || {}).length ? JSON.stringify(run.tags) : null], ["note", run.note], ["useml", run.useml]].filter(([, v]) => v);
+                  ["tags", Object.keys(run.tags || {}).length ? JSON.stringify(run.tags) : null], ["note", run.note],
+                  ["source", run.source && run.source.kind !== "unknown" ? `${run.source.kind} ${run.source.path || ""} (${run.source.sha || "?"})` : null],
+                  ["imported from", run.imported ? `${run.imported.name || ""}, ${run.imported.date ? new Date(run.imported.date * 1000).toLocaleDateString() : "?"}` : null],
+                  ["useml", run.useml]].filter(([, v]) => v);
     if (more.length) out.push(block("Context", facts(more)));
   } else if (activeTab === "metrics") {
     for (const [step, points] of Object.entries(run.curves || {})) {

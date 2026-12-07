@@ -58,6 +58,31 @@ Errors and logs
   (the CLI's own output, run logs and progress lines stay as they are).
 - A half-written last line of `metrics.jsonl` no longer drops the whole curve.
 
+Runs made elsewhere (the migration of an existing project)
+- `exp.record(name, results=, factors=, figures=, step=)`: a run made by hand in a
+  notebook or a script, kept like any run. The notebook's code (or the script) is
+  fingerprinted and the git state recorded.
+- `exp.adopt(folder, outputs=, config=, loader=)`: a folder of the former system read
+  as a useml experience (`legacy/<name>`), without changing or copying it. `exp.get`
+  loads its files by suffix, with your loader, or into the model a config builds.
+- `useml exp import` (`exp.import_legacy()`): every former experience adopted at once,
+  dated and with its commit when it says them; `--store SPACE` (`exp.import_store`)
+  brings the JSON cells of a store space as one run.
+- A run's record says where it came from: `origin` (recorded, adopted, imported),
+  `imported` (date, commit) and `source` (the notebook). The dashboard shows them.
+
+Configs
+- `{exp: "experience/step"}` in a config: the output of an experience (a trained
+  encoder, an adopted checkpoint).
+- `calls:` in a config: methods called once the object is built
+  (`use_edge_model: {exp: …}`).
+- `config.catalogue()` / `useml config catalogue`: every config, run or not, with its
+  constructors, what it reads and who reads it. The dashboard's Modeling page lists it.
+- `meta:` accepts the fields of a model card: `description`, `role`, `paper`, `url`,
+  `license`.
+- Breaking: `calls` and `exp` are reserved words in a config (a constructor parameter of
+  that name must be renamed, or passed through a nested node).
+
 Code
 - `cli.py`, `info.py`, `projects.py` and `exp/_blocks.py` are packages of small modules;
   their public names are unchanged.

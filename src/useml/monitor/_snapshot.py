@@ -456,7 +456,46 @@ def _public(project: dict) -> dict:
         for name, written in (project.get("cards") or {}).items():
             cards[name] = {**cards.get(name, {}), **written}      # what is written wins
         out["cards"] = cards
+    models = _models(project.get("folder"))
+    if models:
+        out["models"] = models
     return out
+
+
+_MODELS_CACHE: dict = {}
+MAX_MODELS = 400
+
+
+def _models(folder) -> list[dict] | None:
+    """The project's config catalogue (every model, run or not), read again only when a
+    YAML file changed. Nothing is imported."""
+    if not folder:
+        return None
+    from ..config._catalogue import for_project
+
+    root = Path(folder) / "configs"
+    try:
+        from .._project import section
+
+        base, settings = section("config", folder)
+        if settings is not None:
+            root = base / settings.get("root", "configs")
+        stamp = max((p.stat().st_mtime for p in root.rglob("*.y*ml")), default=0) \
+            if root.is_dir() else 0
+    except OSError:
+        return None
+    cached = _MODELS_CACHE.get(str(folder))
+    if cached and cached[0] == stamp:
+        return cached[1]
+    try:
+        entries = (for_project(folder) or [])[:MAX_MODELS]
+    except Exception as error:                                  # noqa: BLE001 - never fails a push
+        log.warning("cannot read the configs of %s: %s", folder, error)
+        entries = []
+    for entry in entries:
+        entry.pop("file", None)                   # a path of this machine: not shared
+    _MODELS_CACHE[str(folder)] = (stamp, entries)
+    return entries
 
 
 MAX_EXAMPLES_PER_PUSH = 2 * 1024 * 1024    # bytes of example previews in one push

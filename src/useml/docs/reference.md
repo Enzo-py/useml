@@ -167,12 +167,16 @@ config.load(name, kind=None, reload=False, overrides=None, **overrides)
 config.load_raw(...); config.describe(name); config.find(hash)
 config.create(name, obj); config.get_config(obj); config.diff(a, b)
 config.use(root, packages=[...]); config.register(cls)
+config.catalogue(kinds=None, resolve=False)    # every config, run or not
 
 exp.experience(name, note="", run=True, detach=True, follow=True, gpu=None, method=None, tags=None, revision=None)
 e.step(fn, *args, name=None, revision=None, **kwargs)
 exp.open(name).rerun(step=None)                 # the step and what reads it, again
 exp.get("experience/step"); exp.open(name); exp.ls(); exp.running()
 exp.bundle(name, destination=None, data="auto", checkpoints=False, archive=False)
+exp.record(name, results=None, factors=None, figures=None, step="record", method=None, note="", tags=None, source=None)
+exp.adopt(folder, name=None, outputs=None, config=None, loader=None, results=None, method=None)
+exp.import_legacy(folder=None, prefix="legacy", again=False, dry_run=False); exp.import_store(space, name=None)
 
 @useml.block(name=None, doc=None, outputs=None, methods=None,
              role=None, tools=None, repeat=None, shared=False, example=None, figure=True, hidden=())

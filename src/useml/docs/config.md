@@ -31,14 +31,49 @@ head: {type: LinearHead, dropout: 0.1}
 optimizer: {type: SGD, lr: 0.01}
 ```
 
-- A node is a value, a list, a mapping, `{type: Name, ...}` (built), or
-  `{ref: other_config, ...overrides}`.
+- A node is a value, a list, a mapping, `{type: Name, ...}` (built),
+  `{ref: other_config, ...overrides}`, or `{exp: "experience/step"}`: the output of an
+  experience (`exp.get`), such as a trained encoder or an adopted checkpoint.
 - **What is left out keeps its default.**
 - **What is misspelled raises**, with the closest name and the place in the file:
   `head.LinearHead does not take 'dropuot' (close to dropout)`.
 - `type:` names come only from the declared packages and registered classes: a YAML file
   can never import arbitrary code.
-- `meta` accepts `display_name`, `short_name`, `note`, `cite`, `tags`.
+- `meta` accepts `display_name`, `short_name`, `note`, `cite`, `tags`, and the fields of
+  a model card: `description`, `role` (ours, baseline…), `paper`, `url`, `license`.
+  None of them changes the hash.
+
+### A model made of a config and a trained part
+
+```yaml
+# configs/models/full.yaml
+type: Pipeline
+encoder: {ref: siglip_512}
+calls:                                  # called once built, in this order
+  use_edge_model: {exp: "legacy/reb-edges-v7/model"}
+  freeze: {layers: 3}
+```
+
+`calls:` (at the root or in any `type:` node) calls methods of the built object. A node or
+a value is the one argument, a list the positional arguments, a mapping of plain settings
+the keyword arguments, `null` none. A misspelled method raises with the closest name.
+
+## The catalogue: every config, run or not
+
+```python
+config.catalogue()            # [{name, kind, type, meta, tree, refs, experiences, used_by, …}]
+```
+```bash
+useml config catalogue                 # a table per kind
+useml config catalogue --kind models --json
+useml config catalogue --resolve       # also which types are blocks (imports them)
+```
+
+Nothing is built or imported (unless `--resolve`): `tree` is the constructors as written,
+`refs` the configs it reads, `used_by` the configs that read it (a shared component),
+`experiences` the outputs it reads. A file that cannot be read is listed with its error.
+The dashboard shows the catalogue on the project's Modeling page, with the number of
+runs that used each config ("never run" for the others).
 
 ## Load
 

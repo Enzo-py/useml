@@ -219,6 +219,32 @@ function stepsTable(project, entries, limitKey) {
       el("td", {class: "small muted"}, run.ended ? ago(Date.now() / 1000 - run.ended) : "")))))),
     entries.length > 30 ? el("button", {class: "btn small ghost", onclick: () => { mapState.stepsAll[limitKey] = !all; renderProjectsView(); }}, all ? "Fewer" : `All ${entries.length}`) : null);
 }
+function catalogueSection(project, runs) {
+  // Every config of the project, run or not (useml.config.catalogue): what it builds,
+  // what it reads, who reads it, and how many runs used it.
+  const models = project.models || [];
+  if (!models.length) return null;
+  const used = {};
+  for (const run of runs) for (const c of run.configs || []) used[c.name] = (used[c.name] || 0) + 1;
+  const kinds = [...new Set(models.map((m) => m.kind))];
+  mapState.catalogueKind ||= kinds.includes("models") ? "models" : kinds[0];
+  const kind = kinds.includes(mapState.catalogueKind) ? mapState.catalogueKind : kinds[0];
+  const shown = models.filter((m) => m.kind === kind);
+  const reads = (m) => [...(m.refs || []).map((r) => `ref ${r}`), ...(m.experiences || []).map((x) => `exp ${x}`)];
+  return el("section", {}, el("h2", {}, "Catalogue ", el("span", {class: "count"}, `${models.length} configs, run or not`)),
+    kinds.length > 1 ? el("div", {class: "chips"}, kinds.map((k) => el("a", {class: `chip${k === kind ? " on" : ""}`, href: "javascript:void 0", onclick: () => { mapState.catalogueKind = k; renderProjectsView(); }}, `${k} (${models.filter((m) => m.kind === k).length})`))) : null,
+    el("div", {class: "card table-wrap map"}, el("table", {}, el("tbody", {}, shown.map((m) => {
+      const meta = m.meta || {};
+      return el("tr", {},
+        el("td", {}, el("div", {class: "mono small"}, m.name), meta.display_name ? el("div", {class: "sub"}, meta.display_name) : null),
+        el("td", {}, m.error ? el("span", {class: "bad small"}, m.error) : el("div", {class: "mono small"}, m.type || ""),
+          meta.role ? el("div", {class: "sub"}, meta.role) : null),
+        el("td", {class: "small"}, reads(m).map((r) => el("div", {class: "sub mono"}, r))),
+        el("td", {class: "small muted"}, (m.used_by || []).length ? `used by ${m.used_by.join(", ")}` : ""),
+        el("td", {class: "small"}, meta.paper || meta.url ? el("a", {href: meta.url || meta.paper, target: "_blank", rel: "noopener"}, meta.paper ? "paper" : "page") : (meta.note || "")),
+        el("td", {class: "num small"}, used[m.name] ? `${used[m.name]} run${used[m.name] > 1 ? "s" : ""}` : el("span", {class: "faint"}, "never run")));
+    })))));
+}
 function figuresGallery(project, entries) {
   // Figures live on the machines (they are not kept in the history): those of runs a machine
   // still reports are fetched when this page opens.
@@ -411,6 +437,7 @@ function renderPhase(root) {
           ...(flowModel ? blockPanels(flowStep, flowModel, info.run, info.run, modelScope(info.run, flowStep)) : []),
           ...(model ? modelPanels(info.step, model, info.run, info.run) : []));
       })) : el("div", {class: "card empty-now"}, "No model recorded yet: a step that returns a PyTorch module (useml ≥ 1.9) shows it here.")));
+    out.push(catalogueSection(project, runs));
   } else if (phase[0] === "training") {
     const liveRunsNow = runs.filter((r) => r.live && r.status === "running");
     if (liveRunsNow.length) out.push(runningSection(liveRunsNow));

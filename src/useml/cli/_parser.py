@@ -293,10 +293,34 @@ def build_parser() -> argparse.ArgumentParser:
     describe_parser.add_argument("--kind")
     find_parser = config_commands.add_parser("find")
     find_parser.add_argument("hash")
+    catalogue_parser = config_commands.add_parser(
+        "catalogue", help="every config, run or not: its type, what it reads, who reads it")
+    catalogue_parser.add_argument("--kind", action="append", help="only this kind (repeatable)")
+    catalogue_parser.add_argument("--resolve", action="store_true",
+                                  help="import the types: which ones are blocks")
+    catalogue_parser.add_argument("--json", action="store_true")
 
     exp_parser = commands.add_parser("exp", help="experiences")
     exp_commands = exp_parser.add_subparsers(dest="exp_command", required=True)
     exp_commands.add_parser("ls")
+    import_parser = exp_commands.add_parser(
+        "import", help="adopt the experiences of the former system (left untouched)")
+    import_parser.add_argument("folder", nargs="?", default=None,
+                               help="where they are (default: the experiences folder)")
+    import_parser.add_argument("--prefix", default="legacy")
+    import_parser.add_argument("--again", action="store_true",
+                               help="adopt again those already adopted")
+    import_parser.add_argument("--dry-run", action="store_true")
+    import_parser.add_argument("--store", metavar="SPACE", action="append",
+                               help="also the JSON cells of this store space, as one run")
+    adopt_parser = exp_commands.add_parser(
+        "adopt", help="read one folder of another system as a useml experience")
+    adopt_parser.add_argument("folder")
+    adopt_parser.add_argument("--name")
+    adopt_parser.add_argument("--output", action="append", metavar="STEP=PATH",
+                              help="a step and the file or folder it points to (repeatable)")
+    adopt_parser.add_argument("--config", help="the config the weights are loaded into")
+    adopt_parser.add_argument("--method")
     for command in ("show", "follow", "log", "run", "rerun", "stop", "why", "attach", "stack",
                     "bundle", "verify"):
         sub = exp_commands.add_parser(command)

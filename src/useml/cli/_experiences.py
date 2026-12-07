@@ -20,6 +20,14 @@ def _config(args) -> int:
     if args.config_command == "describe":
         print(config.describe(args.name, args.kind))
         return 0
+    if args.config_command == "catalogue":
+        import json
+
+        from ..config._catalogue import format_table
+
+        entries = config.catalogue(kinds=args.kind, resolve=args.resolve)
+        print(json.dumps(entries, indent=1) if args.json else format_table(entries))
+        return 0
     if args.config_command == "find":
         found = config.find(args.hash)
         if not found:
@@ -42,6 +50,36 @@ def _exp(args) -> int:
             steps = entry.steps()
             done = sum(step["done"] for step in steps)
             print(f"{entry.status:<8} {done:>3}/{len(steps):<3} {entry.name}")
+        return 0
+    if command == "import":
+        found = exp.import_legacy(args.folder, prefix=args.prefix, again=args.again,
+                                  dry_run=args.dry_run)
+        for entry in found:
+            print(f"{'would adopt' if args.dry_run else 'adopted'} {getattr(entry, 'name', entry)}")
+        if not found:
+            print("no former experience to adopt" + ("" if args.again else
+                                                     " (already adopted ones: --again)"))
+        for space in args.store or []:
+            if args.dry_run:
+                print(f"would import the store space {space}")
+                continue
+            print(f"imported {exp.import_store(space).name}")
+        return 0
+    if command == "adopt":
+        outputs = None
+        if args.output:
+            outputs = {}
+            for text in args.output:
+                step, sep, path = text.partition("=")
+                if not sep:
+                    from ..errors import UsageError
+
+                    raise UsageError(f"--output {text!r}: expected STEP=PATH")
+                outputs[step] = path
+        entry = exp.adopt(args.folder, name=args.name, outputs=outputs, config=args.config,
+                          method=args.method)
+        print(f"adopted as {entry.name}: exp.get('{entry.name}/<step>'), steps "
+              f"{[s['name'] for s in entry.steps()]}")
         return 0
     if command == "verify":
         problems = exp.verify(args.name)
