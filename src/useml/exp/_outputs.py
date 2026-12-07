@@ -19,6 +19,10 @@ import pickle
 from pathlib import Path
 
 from ._refs import recipe as _recipe
+from .._log import logger
+from ..errors import UsageError
+
+log = logger("exp.outputs")
 
 _SAVERS: list = []                 # (predicate, save, load, kind) registered by projects
 
@@ -41,7 +45,8 @@ def _is_module(value) -> bool:
 def _config_recipe(value):
     try:
         recipe = _recipe(value, None, where="output")
-    except Exception:                                     # noqa: BLE001
+    except Exception as error:                                     # noqa: BLE001
+        log.debug("_config_recipe: %s: %s", type(error).__name__, error)
         return None
     return recipe if isinstance(recipe, dict) and "$config" in recipe else None
 
@@ -149,7 +154,7 @@ def load(folder: Path, meta: dict):
     if kind == "pickle":
         with open(folder / "output.pkl", "rb") as file:
             return pickle.load(file)
-    raise ValueError(f"unknown output kind {kind!r} in {folder}")
+    raise UsageError(f"unknown output kind {kind!r} in {folder}")
 
 
 def _restore_figures(value, folder: Path):

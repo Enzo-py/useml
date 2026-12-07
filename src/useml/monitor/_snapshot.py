@@ -16,6 +16,9 @@ import time
 from pathlib import Path
 
 from ._share import Masker, settings as load_settings, wanted
+from .._log import logger
+
+log = logger("monitor.snapshot")
 
 MAX_RESULT_BYTES = 64 * 1024
 MAX_FIGURE_BYTES = 400 * 1024
@@ -110,8 +113,8 @@ def _configs(spec: dict) -> list[dict]:
 
             entry["yaml"] = config.load_raw(recipe["name"], recipe.get("kind"),
                                             overrides=recipe.get("overrides")).to_yaml()
-        except Exception:                                    # noqa: BLE001 - library elsewhere
-            pass
+        except Exception as error:                                    # noqa: BLE001 - library elsewhere
+            log.debug("_configs: %s: %s", type(error).__name__, error)
         out.append(entry)
     return out
 
@@ -380,8 +383,8 @@ def describe_setup(roots: list[Path]) -> dict:
         if warning:
             info["warnings"] = [warning]
             info["suggestions"].append("loginctl enable-linger $USER")
-    except Exception:                                        # noqa: BLE001
-        pass
+    except Exception as error:                                        # noqa: BLE001
+        log.debug("describe_setup: %s: %s", type(error).__name__, error)
     try:
         from .._setup import checks
 

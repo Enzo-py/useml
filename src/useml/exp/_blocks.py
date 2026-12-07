@@ -87,6 +87,9 @@ import sys
 import threading
 import weakref
 from pathlib import Path
+from .._log import logger
+
+log = logger("exp.blocks")
 
 FORMAT = "useml-blocks/1"
 TRACED_CALLS = 400            # per step: the flow is clear long before
@@ -329,8 +332,8 @@ def describe(value, depth: int = 0) -> str:
         if isinstance(value, dict) and depth < 2:
             keys = [str(k) for k in list(value)[:4]]
             return "dict{" + ", ".join(keys) + (", …" if len(value) > 4 else "") + "}"
-    except Exception:                                              # noqa: BLE001 - user objects
-        pass
+    except Exception as error:                                              # noqa: BLE001 - user objects
+        log.debug("describe: %s: %s", type(error).__name__, error)
     return name
 
 
@@ -805,7 +808,8 @@ def example(input=None, output=None, truth=None) -> None:
                 digest = _example_hash(seen)
                 state.examples[digest] = seen
                 found[side] = digest
-    except Exception:                                              # noqa: BLE001 - never fail a step
+    except Exception as error:                                              # noqa: BLE001 - never fail a step
+        log.debug("example: %s: %s", type(error).__name__, error)
         return
     state.step_example = found
 
@@ -857,8 +861,8 @@ class recording:
             from ._figure import watch
 
             watch(self.state)                 # the PyTorch operations between blocks
-        except Exception:                                          # noqa: BLE001
-            pass
+        except Exception as error:                                          # noqa: BLE001
+            log.debug("__enter__: %s: %s", type(error).__name__, error)
         return self.state
 
     def __exit__(self, *exc):
@@ -870,8 +874,9 @@ class recording:
         if self.folder is not None and self.state is not None:
             try:
                 write(self.state.result(), Path(self.folder))
-            except Exception:                                      # noqa: BLE001 - never fail a step
-                pass
+            except Exception as error:                                      # noqa: BLE001 - never fail a step
+                log.warning("the blocks of this step could not be written (blocks.json): %s: %s",
+                            type(error).__name__, error)
         return False
 
 

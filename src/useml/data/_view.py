@@ -17,6 +17,7 @@ import numpy as np
 
 from .. import _progress
 from ._table import FLOAT_STORED, Table
+from ..errors import NotFoundError
 
 
 class Processed:
@@ -67,7 +68,7 @@ class Processed:
     def _read(self, positions, output=None):
         rows = self.rows[positions]
         if (rows < 0).any():
-            raise KeyError(f"{int((rows < 0).sum())} of these items were never processed "
+            raise NotFoundError(f"{int((rows < 0).sum())} of these items were never processed "
                            f"by {self.table.path.parent.name}: run useml.data.process(...) "
                            f"on them first")
         names = [output] if output else list(self.outputs)

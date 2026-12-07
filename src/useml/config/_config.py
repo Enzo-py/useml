@@ -8,6 +8,7 @@ import hashlib
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
+from ..errors import ConfigError
 
 META = "meta"
 TYPE = "type"
@@ -77,7 +78,7 @@ class Config:
     def build(self):
         """Build the object (not memoised: `load` memoises)."""
         if self.library is None:
-            raise RuntimeError("this Config has no library to resolve its types")
+            raise ConfigError("this Config has no library to resolve its types")
         return self.library.build_config(self)
 
     def to_dict(self) -> dict:
@@ -123,7 +124,7 @@ def expand_dotted(overrides: dict) -> dict:
         for part in parts[:-1]:
             node = node.setdefault(part, {})
             if not isinstance(node, dict):
-                raise ValueError(f"override {key!r} conflicts with another one")
+                raise ConfigError(f"override {key!r} conflicts with another one")
         node[parts[-1]] = merge(node.get(parts[-1]), value) if parts[-1] in node else value
     return out
 
@@ -134,7 +135,7 @@ def parse_override(text: str) -> tuple[str, object]:
     import yaml
 
     if "=" not in text:
-        raise ValueError(f"override {text!r}: expected key=value")
+        raise ConfigError(f"override {text!r}: expected key=value")
     key, _, value = text.partition("=")
     return key.strip(), yaml.safe_load(value) if value.strip() else ""
 

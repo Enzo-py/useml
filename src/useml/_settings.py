@@ -24,6 +24,9 @@ import shutil
 import sys
 from pathlib import Path
 from .errors import SettingsError  # noqa: F401 - raised here, defined there
+from ._log import logger
+
+log = logger("settings")
 
 SCHEMA = {
     "root": ("path", "the cache root of this machine"),
@@ -306,7 +309,8 @@ def effective(key: str):
         if key == "exp.root":
             from .exp import root
             return root()
-    except Exception:                                        # noqa: BLE001
+    except Exception as error:                                        # noqa: BLE001
+        log.debug("effective: %s: %s", type(error).__name__, error)
         return None
     return None
 

@@ -33,6 +33,7 @@ import numpy as np
 
 from .. import _progress
 from ._keys import DIGEST_SIZE, prefixes
+from ..errors import NotFoundError
 
 SHARD_BYTES = 256 * 1024 * 1024          # a shard is flushed at ~256 MB of rows
 
@@ -142,7 +143,7 @@ class Table:
         self._ensure_index()
         rows = np.asarray(rows, dtype=np.int64)
         if (rows < 0).any():
-            raise KeyError(f"{int((rows < 0).sum())} requested rows are not in the table")
+            raise NotFoundError(f"{int((rows < 0).sum())} requested rows are not in the table")
         spec = self.outputs[output]
         stored = spec["stored"]
         out_dtype = np.dtype(spec["dtype"]) if stored not in FLOAT_STORED else np.dtype(dtype)

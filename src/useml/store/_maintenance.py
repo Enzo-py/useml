@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 from ._spaces import COSTS
+from ..errors import StoreError, UsageError
 
 
 def real_size(path) -> tuple[int, int, float]:
@@ -163,7 +164,7 @@ def move(store, destination, *, delete_source: bool = False) -> dict:
     destination = Path(destination).expanduser().resolve()
     source = store.root.resolve()
     if destination == source:
-        raise ValueError("destination is the store itself")
+        raise UsageError("destination is the store itself")
     if (destination / "index.sqlite").exists():
         raise FileExistsError(f"{destination} already holds a store: refusing to merge")
     destination.mkdir(parents=True, exist_ok=True)
@@ -180,7 +181,7 @@ def move(store, destination, *, delete_source: bool = False) -> dict:
         not (destination / "files" / entry["file"]).exists()
         or (destination / "files" / entry["file"]).stat().st_size != entry["size"])]
     if problems:
-        raise RuntimeError(f"{len(problems)} file(s) did not copy correctly, source kept: "
+        raise StoreError(f"{len(problems)} file(s) did not copy correctly, source kept: "
                            f"{problems[:5]}")
     entries = len(store.entries())
     if delete_source:

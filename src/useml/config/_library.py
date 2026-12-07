@@ -25,6 +25,9 @@ from pathlib import Path
 
 from ._config import META, TYPE, Config, expand_dotted, merge
 from ._types import ConfigError, Namespace, instantiate, parameters
+from .._log import logger
+
+log = logger("config.library")
 
 DEFAULT_META_FIELDS = ("display_name", "short_name", "note", "cite", "tags")
 _SCALARS = (str, int, float, bool)
@@ -284,7 +287,8 @@ class Library:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
                 return canonical(get_config(self, obj, refs=False).kwargs)
-        except Exception:                                        # noqa: BLE001
+        except Exception as error:                                        # noqa: BLE001
+            log.debug("snapshot: %s: %s", type(error).__name__, error)
             return None
 
     def load(self, name: str, kind: str | None = None, *, reload: bool = False,

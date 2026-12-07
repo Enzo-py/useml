@@ -20,10 +20,7 @@ import importlib
 import inspect
 import json
 from pathlib import Path
-
-
-class RefError(ValueError):
-    """An argument or a step an experience cannot describe."""
+from ..errors import RefError  # noqa: F401 - raised here, defined there
 
 
 class StepRef:

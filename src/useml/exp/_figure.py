@@ -43,6 +43,10 @@ import weakref
 from pathlib import Path
 
 from ._blocks import MAX_EXAMPLES, MAX_TRACKED, SCALARS, TRACED_CALLS, _example_hash, _quiet, _state, _typed
+from .._log import logger
+from ..errors import UsageError
+
+log = logger("exp.figure")
 
 __all__ = ["tensor", "split", "pool", "concat", "regions", "op"]
 
@@ -75,7 +79,7 @@ def pool(x, how: str = "mean", *, dim: int = 1, name: str | None = None):
     """Reduce `x` over `dim`: "mean", "max", "sum", "min", or "first" / "last" (the first
     or last item, like a [CLS] token). `x.mean(dim)`, `x.amax(dim)`, …"""
     if how not in POOLS:
-        raise ValueError(f"pool: how={how!r}, expected one of {', '.join(POOLS)}")
+        raise UsageError(f"pool: how={how!r}, expected one of {', '.join(POOLS)}")
     with _manual():
         if how in ("first", "last"):
             out = x.select(dim, 0 if how == "first" else -1) if _is_torch(x) else \
@@ -124,12 +128,12 @@ def regions(image, *, name: str | None = None, example: bool = True, **boxes):
     regions framed: data of the dataset, it leaves the machine only with the share group
     "examples" (like a block's example)."""
     if not boxes:
-        raise ValueError("regions: give at least one box, like left=(0, 0, 112, 224)")
+        raise UsageError("regions: give at least one box, like left=(0, 0, 112, 224)")
     width, height = _image_size(image)
     pixels = {}
     for key, box in boxes.items():
         if len(box) != 4:
-            raise ValueError(f"regions: {key}={box!r} is not (x0, y0, x1, y1)")
+            raise UsageError(f"regions: {key}={box!r} is not (x0, y0, x1, y1)")
         relative = all(isinstance(v, (int, float)) and 0 <= v <= 1 for v in box)   # (0, .6, 1, 1): fractions
         x0, y0, x1, y1 = (box[0] * width, box[1] * height, box[2] * width, box[3] * height) if relative else box
         pixels[key] = [int(round(x0)), int(round(y0)), int(round(x1)), int(round(y1))]
@@ -257,7 +261,7 @@ def _image_size(image) -> tuple[int, int]:
         return int(image.size[0]), int(image.size[1])                  # PIL: (width, height)
     shape = _shape(image)
     if not shape or len(shape) < 2:
-        raise ValueError("regions: an image is a PIL image, an array H×W(×C) or a tensor (…×H×W)")
+        raise UsageError("regions: an image is a PIL image, an array H×W(×C) or a tensor (…×H×W)")
     if not _is_torch(image) and len(shape) == 3 and shape[-1] in (1, 3, 4):
         return shape[1], shape[0]                                       # numpy H×W×C
     return shape[-1], shape[-2]
@@ -333,8 +337,8 @@ def unwatch(state) -> None:
 
         if torch.overrides._get_current_function_mode() is mode:
             mode.__exit__(None, None, None)
-    except Exception:                                              # noqa: BLE001
-        pass
+    except Exception as error:                                              # noqa: BLE001
+        log.debug("unwatch: %s: %s", type(error).__name__, error)
 
 
 _MODE = None

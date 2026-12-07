@@ -49,6 +49,11 @@ import sys
 import tempfile
 from pathlib import Path
 
+from ._log import logger
+from .errors import SettingsError
+
+log = logger("paths")
+
 ROOT_VARIABLE = "USEML_ROOT"
 CONFIG_VARIABLE = "USEML_CONFIG"
 
@@ -114,7 +119,7 @@ def config() -> dict:
         try:
             return tomllib.load(file)
         except tomllib.TOMLDecodeError as error:
-            raise ValueError(f"useml: cannot read {path}: {error}") from error
+            raise SettingsError(f"useml: cannot read {path}: {error}") from error
 
 
 def root() -> Path | None:
@@ -210,9 +215,9 @@ def _redirect_hugging_face_parts() -> None:
             continue
         if _is_populated(current):
             _kept_variables[variable] = current
-            print(f"⚠ useml: {variable}={current} is under the home but already holds a "
-                  f"cache: kept there, to avoid downloading everything again. "
-                  f"`useml hub scan --move` can move it.", file=sys.stderr)
+            log.warning("useml: %s=%s is under the home but already holds a cache: kept "
+                        "there, to avoid downloading everything again. `useml hub scan "
+                        "--move` can move it.", variable, current)
             continue
         os.environ[variable] = str(hugging_face_home / sub_directory)
 
@@ -267,11 +272,11 @@ def _realign_if_read_too_early() -> None:
             if getattr(module, "HF_MODULES_CACHE") in sys.path:
                 frozen.append(module_name)
             setattr(module, "HF_MODULES_CACHE", modules)
-    print(f"useml: huggingface_hub was imported before useml; its cache paths are "
-          f"realigned on {hugging_face_home}.", file=sys.stderr)
+    log.warning("useml: huggingface_hub was imported before useml; its cache paths are "
+                "realigned on %s.", hugging_face_home)
     if frozen:
-        print("⚠ useml: remote code (trust_remote_code) was already loaded from the former "
-              "HF_HOME; restart the kernel for it to move too.", file=sys.stderr)
+        log.warning("useml: remote code (trust_remote_code) was already loaded from the former "
+                    "HF_HOME; restart the kernel for it to move too.")
 
 
 # ── diagnosis ─────────────────────────────────────────────────────────────────

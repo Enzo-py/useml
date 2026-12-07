@@ -28,6 +28,9 @@ import time
 import urllib.parse
 import urllib.request
 from .errors import InfoError  # noqa: F401 - raised here, defined there
+from ._log import logger
+
+log = logger("info")
 
 LOWER_IS_BETTER = re.compile(r"(loss|error|err\b|perplexity|ppl|mse|mae|rmse|wer|cer|fid|"
                              r"time|seconds|latency|memory|regret|distance)", re.I)
@@ -116,7 +119,8 @@ class Local:
 
         try:
             return projects.runs()
-        except Exception:                                    # noqa: BLE001 - no project here
+        except Exception as error:                                    # noqa: BLE001 - no project here
+            log.debug("_records: %s: %s", type(error).__name__, error)
             return []
 
     def projects(self) -> dict:
@@ -953,7 +957,7 @@ def flow(kept: list[dict], step: str, best: dict, main: str | None = None) -> li
         return []
     found = _blocks_in(kept)
     blocks, edges = mine["blocks"], mine.get("flow") or []
-    lines = [f"    blocks (declared in the code; settings of this run, *varies [tried]):"]
+    lines = ["    blocks (declared in the code; settings of this run, *varies [tried]):"]
 
     def order(inside):
         names = [n for n, b in blocks.items() if b.get("inside") == inside]

@@ -58,6 +58,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import json
+import os
 import sys
 
 
@@ -521,7 +522,7 @@ def _project(args) -> int:
     from ._settings import SettingsError
 
     if args.project_command == "cards":
-        from .datasets._cards import collect, write
+        from .datasets._cards import write
 
         path = write()
         if path is None:
@@ -1094,6 +1095,20 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv=None) -> int:
+    """The `useml` command. An error useml raises on purpose (`UsemlError`) is printed as
+    one line, exit code 2; `USEML_DEBUG=1` shows its traceback."""
+    from .errors import UsemlError
+
+    try:
+        return _main(argv)
+    except UsemlError as error:
+        if os.environ.get("USEML_DEBUG", "").strip() in ("1", "true", "yes"):
+            raise
+        print(f"useml: {error}", file=sys.stderr)
+        return 2
+
+
+def _main(argv=None) -> int:
     args = build_parser().parse_args(argv)
     from . import hub, paths
 

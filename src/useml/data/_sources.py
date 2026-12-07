@@ -24,6 +24,7 @@ from pathlib import Path
 
 from .. import _progress
 from ._keys import fingerprint, text_key
+from ..errors import UsageError
 
 
 class Source:
@@ -68,7 +69,7 @@ class Items(Source):
         if self._keys is None:
             if self.key is None:
                 if not all(isinstance(value, str) for value in self.values):
-                    raise ValueError("items(...) of non-strings needs key=: a function "
+                    raise UsageError("items(...) of non-strings needs key=: a function "
                                      "giving each item's content key")
                 self._keys = [f"item:{value}" for value in self.values]
             else:
@@ -100,7 +101,7 @@ class Images(Items):
 
     def __init__(self, paths, *, key: str = "content", name: str = "images") -> None:
         if key not in ("content", "stat"):
-            raise ValueError("key must be 'content' or 'stat'")
+            raise UsageError("key must be 'content' or 'stat'")
         super().__init__([str(path) for path in paths], name=name)
         self.key_mode = key
 
@@ -132,7 +133,7 @@ class FromFactory(Source):
 
     def __init__(self, target: str, kwargs: dict, *, name: str | None = None) -> None:
         if ":" not in target:
-            raise ValueError(f"{target!r}: expected 'module:function'")
+            raise UsageError(f"{target!r}: expected 'module:function'")
         self.target, self.kwargs = target, dict(kwargs)
         self.name = name or target.split(":")[1]
         self._built: Source | None = None
@@ -219,4 +220,4 @@ def from_spec(spec: dict) -> Source:
         from ..datasets import from_spec as dataset_from_spec
 
         return dataset_from_spec(spec)
-    raise ValueError(f"unknown source kind {kind!r}")
+    raise UsageError(f"unknown source kind {kind!r}")

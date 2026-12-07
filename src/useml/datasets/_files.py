@@ -37,7 +37,7 @@ def _boolean(value) -> bool:
         return True
     if text in ("0", "false", "no", "n", "f", ""):
         return False
-    raise ValueError(f"not a boolean: {value!r}")
+    raise SchemaError(f"not a boolean: {value!r}")
 
 
 def _json(value):
@@ -60,18 +60,18 @@ class Files:
     def __post_init__(self) -> None:
         fmt = self.format or _guess_format(self.path)
         if fmt not in FORMATS:
-            raise ValueError(f"Files({self.path!r}): format {fmt!r}; use one of {FORMATS}")
+            raise SchemaError(f"Files({self.path!r}): format {fmt!r}; use one of {FORMATS}")
         object.__setattr__(self, "format", fmt)
         for name, kind in self.types.items():
             if name not in self.columns:
-                raise ValueError(f"Files({self.path!r}): types= names {name!r}, which "
+                raise SchemaError(f"Files({self.path!r}): types= names {name!r}, which "
                                  f"columns= does not map")
             if kind not in _CONVERTERS and not callable(kind):
-                raise ValueError(f"Files({self.path!r}): type of {name!r} must be one of "
+                raise SchemaError(f"Files({self.path!r}): type of {name!r} must be one of "
                                  f"{sorted(_CONVERTERS)} or a function")
         unknown = set(self.paths) - set(self.columns)
         if unknown:
-            raise ValueError(f"Files({self.path!r}): paths= names fields {sorted(unknown)} "
+            raise SchemaError(f"Files({self.path!r}): paths= names fields {sorted(unknown)} "
                              f"that columns= does not map")
 
     def describe(self) -> dict:

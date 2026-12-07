@@ -24,6 +24,8 @@ from __future__ import annotations
 import copy
 import json
 
+from ..errors import PatchError
+
 HEAVY = ("results", "figures", "configs")     # an experience's fields sent on full pushes only
 
 
@@ -77,10 +79,6 @@ def diff(old, new, path: tuple = ()) -> list:
             and new[:len(old)] == old:
         return [["add", list(path), new[len(old):]]]
     return [["set", list(path), new]]
-
-
-class PatchError(ValueError):
-    """A patch that does not fit the state it is applied to."""
 
 
 def apply(state, patch: list):

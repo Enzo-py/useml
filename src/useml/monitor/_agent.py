@@ -330,6 +330,13 @@ class Agent:
             if command == "refresh" else None
         return sent
 
+    def push(self, *, full: bool = True) -> str:
+        """Send now, without waiting: the snapshot (`full`: with its heavy parts) and the
+        run records, block sources and examples not sent yet."""
+        self.asked = "full" if full else "light"
+        self._extras_at = 0.0
+        return self.step()
+
     def _hold(self) -> float:
         if self.asked or self.mirror is None:
             return 0.0                      # something to send right away: no wait

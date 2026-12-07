@@ -14,15 +14,9 @@ import ssl
 import urllib.parse
 import urllib.request
 
+from ..errors import DashboardError
+
 log = logging.getLogger("useml.monitor")
-
-
-class DashboardError(Exception):
-    """The dashboard answered with an HTTP error (`status`), or not at all (`status` 0)."""
-
-    def __init__(self, status: int, message: str) -> None:
-        super().__init__(message)
-        self.status = status
 
 
 _RETRY = (http.client.RemoteDisconnected, http.client.CannotSendRequest,

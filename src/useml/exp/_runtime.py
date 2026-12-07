@@ -32,6 +32,9 @@ from pathlib import Path
 
 from . import _outputs
 from ._refs import code_hash, rebuild, resolve_function
+from .._log import logger, read_json
+
+log = logger("exp")
 
 RUNNING, DONE, FAILED, DIED, STOPPED, NEW = "running", "done", "failed", "died", "stopped", "new"
 
@@ -80,18 +83,14 @@ def write_state(folder: Path, **fields) -> None:
 
 
 def read_state(folder: Path) -> dict:
-    try:
-        return json.loads((folder / "state.json").read_text())
-    except (OSError, ValueError):
-        return {}
+    state = read_json(folder / "state.json", {}, meaning="the experience is shown as new")
+    return state if isinstance(state, dict) else {}
 
 
 def is_done(folder: Path, step: str, fingerprint: str) -> bool:
-    try:
-        return json.loads((folder / "steps" / step / "done.json").read_text()) \
-            .get("fingerprint") == fingerprint
-    except (OSError, ValueError):
-        return False
+    done = read_json(folder / "steps" / step / "done.json", {},
+                     meaning="the step is treated as not done and will run again")
+    return isinstance(done, dict) and done.get("fingerprint") == fingerprint
 
 
 class Checkpointer:
@@ -104,10 +103,9 @@ class Checkpointer:
         self.keep_last = int(keep_last)
 
     def index(self) -> list:
-        try:
-            return json.loads((self.folder / "index.json").read_text())
-        except (OSError, ValueError):
-            return []
+        found = read_json(self.folder / "index.json", [],
+                          meaning="its checkpoints are not listed: resume and best() ignore them")
+        return found if isinstance(found, list) else []
 
     def save(self, state: dict, *, step: int, metrics: dict | None = None) -> Path:
         import torch
@@ -210,11 +208,10 @@ def _set_aside_if_stale(step_dir: Path, fingerprint: str) -> Path | None:
         return None
     previous = None
     for name in ("started.json", "done.json"):
-        try:
-            previous = json.loads((step_dir / name).read_text()).get("fingerprint")
+        found = read_json(step_dir / name, None, meaning="the folder is set aside")
+        if isinstance(found, dict):
+            previous = found.get("fingerprint")
             break
-        except (OSError, ValueError):
-            continue
     if previous is None or previous == fingerprint:
         return None
     return set_aside(step_dir)
@@ -226,7 +223,8 @@ def _changed_hint(folder: Path, spec: dict, step: dict) -> str:
         done = json.loads((folder / "steps" / step["name"] / "done.json").read_text())
         function = resolve_function(step["function"])
         current = code_hash(getattr(function, "target", function))
-    except Exception:                                              # noqa: BLE001 - only a hint
+    except Exception as error:                                     # noqa: BLE001 - only a hint
+        log.debug("no hint for %s: %s", step["name"], error)
         return ""
     if not done.get("code") or not current or current == done["code"]:
         return ""

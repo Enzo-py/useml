@@ -22,6 +22,9 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from .._log import logger
+
+log = logger("exp.provenance")
 
 SOURCE_SUFFIXES = {".py", ".yaml", ".yml", ".toml", ".json", ".cfg", ".ini", ".txt", ".md",
                    ".sh", ".pyx", ".c", ".cpp", ".cu", ".h"}
@@ -53,13 +56,14 @@ def import_roots(spec: dict, root: Path) -> list[str]:
         from .. import config
 
         modules.update(config.library().namespace.packages)
-    except Exception:                                       # noqa: BLE001 - no library
-        pass
+    except Exception as error:                                       # noqa: BLE001 - no library
+        log.debug("import_roots: %s: %s", type(error).__name__, error)
     roots = []
     for module_name in sorted(modules):
         try:
             module = importlib.import_module(module_name)
-        except Exception:                                   # noqa: BLE001
+        except Exception as error:                                   # noqa: BLE001
+            log.debug("import_roots: %s: %s", type(error).__name__, error)
             continue
         file = getattr(module, "__file__", None)
         if not file:

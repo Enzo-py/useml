@@ -44,8 +44,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .. import _progress
-from ._files import Files, SchemaError, read
+from ._files import Files, read
 from ..errors import DatasetError, ManualDownloadRequired  # noqa: F401 - raised here, defined there
+from ..errors import NotFoundError, UsageError
 
 _REGISTRY: dict = {}
 
@@ -374,7 +375,7 @@ class Driver:
 def register(cls):
     """`@datasets.register` on a Driver subclass: `datasets.load(cls.name)` finds it."""
     if not getattr(cls, "name", ""):
-        raise ValueError(f"{cls.__name__}: set `name` before registering")
+        raise UsageError(f"{cls.__name__}: set `name` before registering")
     for source in cls.sources:
         if not isinstance(source, (Source, Manual)):
             raise TypeError(f"{cls.__name__}.sources: Source(...) or Manual(...), got {source!r}")
@@ -429,7 +430,7 @@ def driver(name: str, start=None) -> Driver:
 
         close = difflib.get_close_matches(name, _REGISTRY, n=3, cutoff=0.5)
         hint = f" Did you mean {', '.join(close)}?" if close else ""
-        raise KeyError(f"no dataset driver {name!r}.{hint} Registered: "
+        raise NotFoundError(f"no dataset driver {name!r}.{hint} Registered: "
                        f"{', '.join(sorted(_REGISTRY)) or 'none'} (drivers are found in "
                        f"[tool.useml.datasets] packages)")
     return _REGISTRY[name](root(start) / name)

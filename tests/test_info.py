@@ -253,9 +253,8 @@ def test_resend_lets_the_dashboard_replace_a_record(project, monkeypatch):
     spec.loader.exec_module(module)
     client = TestClient(module.app)
     agent = monitor.Agent(url="http://testserver", token="local-secret")
-    monkeypatch.setattr(agent, "_request", lambda method, path, body=None, timeout=0: client.request(
-        method, path, content=body, headers={"X-Useml-Token": "local-secret",
-                                             "Content-Type": "application/json"}).json())
+    monkeypatch.setattr(agent.link, "request", lambda method, path, body=None, timeout=0: client.request(
+        method, path, json=body, headers={"X-Useml-Token": "local-secret"}).json())
     agent.push(full=True)
     kept = len(agent.sent)
     assert kept == 4

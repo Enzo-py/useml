@@ -18,6 +18,16 @@ class UsemlError(Exception):
     """Base of every error useml raises on purpose."""
 
 
+class UsageError(UsemlError, ValueError):
+    """A wrong value given to a useml function (a name, an option, an argument)."""
+
+
+class NotFoundError(UsemlError, KeyError):
+    """An unknown name: an experience, a step, a dataset, a processor, a split…"""
+
+    __str__ = Exception.__str__          # the message, without KeyError's quotes
+
+
 class SettingsError(UsemlError, ValueError):
     """A machine setting that does not exist or has a wrong value."""
 
@@ -43,8 +53,20 @@ class ManualDownloadRequired(DatasetError):
     """A source the user must fetch by hand (licence, login, rate limit)."""
 
 
-class BudgetError(UsemlError, RuntimeError):
+class DataError(UsemlError, RuntimeError):
+    """Processed data that cannot be made or read (a job, a table)."""
+
+
+class BudgetError(DataError):
     """Writing this table would exceed the free disk or the `[data] max_size` budget."""
+
+
+class DownloadError(UsemlError, RuntimeError):
+    """A download that was refused or failed (rate limit, permissions)."""
+
+
+class StoreError(UsemlError, RuntimeError):
+    """The cache store cannot be opened or moved."""
 
 
 class ParallelDownloadError(UsemlError, RuntimeError):
@@ -63,13 +85,30 @@ class MonitorError(UsemlError, RuntimeError):
     """The monitor is not set up (no dashboard, no token) or its dashboard refused."""
 
 
+class DashboardError(MonitorError):
+    """The dashboard answered with an HTTP error (`status`), or not at all (`status` 0)."""
+
+    def __init__(self, status: int, message: str) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+class PatchError(MonitorError, ValueError):
+    """A monitor patch that does not fit the state it is applied to."""
+
+
 class ExperienceError(UsemlError, RuntimeError):
     """An experience that cannot be declared, run or read."""
 
 
-class CorruptStateError(ExperienceError):
-    """A file useml wrote (state.json, an index) that cannot be read back: it was cut by a
-    crash or edited by hand. The message names the file."""
+class RefError(UsemlError, ValueError):
+    """A step argument that cannot be stored or rebuilt (a reference to a config, data,
+    a dataset or another step's output)."""
+
+
+class BundleError(ExperienceError):
+    """An experience bundle that cannot be written or does not match its files."""
+
 
 
 __all__ = [name for name, value in dict(globals()).items()

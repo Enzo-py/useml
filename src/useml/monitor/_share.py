@@ -36,6 +36,10 @@ import os
 import platform
 import re
 from pathlib import Path
+from .._log import logger
+from ..errors import SettingsError
+
+log = logger("monitor.share")
 
 GROUPS = {
     "status": "name, status, steps done / total, current step, last update",
@@ -75,7 +79,7 @@ def settings() -> dict:
     share = table.get("share", DEFAULT_SHARE)
     unknown = [group for group in share if group not in GROUPS]
     if unknown:
-        raise ValueError(f"[monitor] share: unknown groups {unknown}; known: {list(GROUPS)}")
+        raise SettingsError(f"[monitor] share: unknown groups {unknown}; known: {list(GROUPS)}")
     if share and "status" not in share:
         share = ["status", *share]           # nothing can be shown without it
     # The examples follow their own switch, on unless `examples = false` (a share list
@@ -123,8 +127,8 @@ def machine_id() -> str:
             with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
                                 r"SOFTWARE\Microsoft\Cryptography") as key:
                 return str(winreg.QueryValueEx(key, "MachineGuid")[0])
-    except Exception:                                            # noqa: BLE001
-        pass
+    except Exception as error:                                            # noqa: BLE001
+        log.debug("machine_id: %s: %s", type(error).__name__, error)
     return platform.node().split(".")[0].lower()
 
 
@@ -200,7 +204,8 @@ def _data_root():
         from ..data._catalog import data_root
 
         return data_root()
-    except Exception:                                            # noqa: BLE001
+    except Exception as error:                                            # noqa: BLE001
+        log.debug("_data_root: %s: %s", type(error).__name__, error)
         return None
 
 
@@ -209,5 +214,6 @@ def _datasets_root():
         from ..datasets import root
 
         return root()
-    except Exception:                                            # noqa: BLE001
+    except Exception as error:                                            # noqa: BLE001
+        log.debug("_datasets_root: %s: %s", type(error).__name__, error)
         return None
