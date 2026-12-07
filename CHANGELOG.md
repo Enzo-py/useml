@@ -5,6 +5,57 @@ tag (`v2.7.0`) and a release on [PyPI](https://pypi.org/project/useml/#history).
 
 "To do" lists what a version asks of you after `pip install -U "useml[monitor]"`.
 
+## 3.0.0 (in progress) — first step
+
+A live dashboard that costs nothing when nobody looks, and a code base without silent
+failures. Breaking changes are allowed in 3.0; each one is listed here.
+
+Monitor
+- The page is live: a change on a machine (a step, a log line, a point of a curve, the
+  progress bar) shows within a second or two, without reloading. The page asks
+  `/api/watch?since=<rev>`, held until something changes, and gets only the machines
+  that changed.
+- Two paces, chosen by the dashboard. Someone watching: each agent checks its
+  experiences every `live_interval` s (1.5) and sends what changed. Nobody watching: one
+  exchange a minute, a sign of life. Opening a page switches every agent at once.
+- One connection per machine: the agent keeps ONE outgoing HTTPS connection open
+  (keep-alive, through `HTTPS_PROXY` if set) and repeats one request, `POST /agent/sync`.
+  No port, no second thread. A network that cuts long requests is detected: the agent
+  asks for shorter holds.
+- Differential pushes: a patch of what changed since the dashboard's copy (a new log
+  line, the new points of a curve), not the whole snapshot. The whole snapshot only when
+  the dashboard lost its copy (a restart).
+- The page's source is split: `index.html`, `static/monitor.css` and ten scripts by
+  subject. The dashboard still sends it as one document.
+- Breaking: `[monitor] min_interval` is gone; `live_interval` (seconds, 0.5 to 10)
+  replaces it. The auto-refresh menu (5 s … 1 min) becomes live / paused.
+- Agents of useml 2 keep working with a 3.0 dashboard (`/agent/wait`, `/agent/push`).
+
+Errors and logs
+- Every error useml raises on purpose is a `useml.UsemlError` (`useml.errors`): `UsageError`,
+  `NotFoundError`, `ExperienceError`, `DataError`, `DownloadError`, `StoreError`,
+  `MonitorError`, `ConfigError`, `DatasetError`… Each keeps its former built-in type, so
+  `except ValueError` / `KeyError` / `RuntimeError` still catch it.
+- The `useml` command prints such an error as one line (exit code 2) instead of a
+  traceback; `USEML_DEBUG=1` shows the traceback, and the debug lines of the library.
+- No silent failure: a file useml wrote that exists but cannot be read (state.json,
+  done.json, checkpoints/index.json, blocks.json…) gives a warning that names it and says
+  what useml does instead. Every `except Exception` that swallowed an error now logs it.
+- The library speaks through `logging` (logger `useml`), no longer through `print`
+  (the CLI's own output, run logs and progress lines stay as they are).
+- A half-written last line of `metrics.jsonl` no longer drops the whole curve.
+
+Code
+- `cli.py`, `info.py`, `projects.py` and `exp/_blocks.py` are packages of small modules;
+  their public names are unchanged.
+- Tests pass on any machine (pytest's /tmp, running as root, short host names); the
+  `test` extra installs what the suite imports. CI on GitHub Actions: Python 3.10 to 3.12,
+  Linux and macOS, plus a job with PyTorch.
+
+To do (when released): `useml monitor deploy` (the dashboard), then
+`useml monitor stop && useml monitor start` on each machine; replace `min_interval` by
+`live_interval` in `[monitor]` if you set it.
+
 ## 2.9.6 — 2026-12-04
 
 When a running experience should end.
