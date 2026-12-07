@@ -1,8 +1,9 @@
-"""The AGENT: one process per machine, talking to the dashboard through OUTGOING requests.
+"""The AGENT: the part of this machine's useml daemon that talks to the dashboard,
+through OUTGOING requests only.
 
-    useml monitor start        # in tmux when available, else detached; survives logout
-    useml monitor status
-    useml monitor stop
+    useml daemon start         # the daemon (one per machine) runs the agent
+    useml daemon status
+    useml daemon stop
 
 ONE CONNECTION, ONE THREAD, NO PORT. The agent keeps a single HTTPS connection to the
 dashboard (`_link`) and repeats one request, `POST /agent/sync`: it carries what changed
@@ -32,7 +33,6 @@ import logging
 import os
 import signal
 import subprocess
-import sys
 import time
 from pathlib import Path
 
@@ -90,25 +90,6 @@ def hub_token() -> str:
     return token
 
 
-def _log_to_file() -> None:
-    """The agent's messages go to `<home>/logs/monitor.log` (and the terminal of tmux)."""
-    from .. import paths
-
-    if any(getattr(h, "_useml_agent", False) for h in log.handlers):
-        return
-    form = logging.Formatter("%(asctime)s  %(message)s", "%Y-%m-%d %H:%M:%S")
-    handlers = [logging.StreamHandler(sys.stdout)]
-    try:
-        handlers.append(logging.FileHandler(paths.directory("logs") / "monitor.log"))
-    except OSError as error:
-        log.warning("monitor.log cannot be written (%s): messages go to the terminal only", error)
-    for handler in handlers:
-        handler.setFormatter(form)
-        handler._useml_agent = True
-        log.addHandler(handler)
-    log.setLevel(logging.INFO)
-    log.propagate = False
-
 
 class Agent:
     def __init__(self, *, url: str | None = None, token: str | None = None,
@@ -139,6 +120,10 @@ class Agent:
         self._folders_at = 0.0
         self.history_retry = 0.0               # when to offer records again to a dashboard
                                                # that keeps no history
+        self.after_step = None                 # called after each exchange (the daemon's status)
+
+    def roots(self) -> list[Path]:
+        return experience_roots(self.config)
 
     # ── settings and side jobs ───────────────────────────────────────────────
 
@@ -260,7 +245,7 @@ class Agent:
     def _experience_folders(self) -> list[Path]:
         if time.time() - self._folders_at >= DISCOVER_EVERY:
             found = []
-            for root in experience_roots(self.config):
+            for root in self.roots():
                 if root.is_dir():
                     found += [spec.parent for spec in root.rglob("experience.json")
                               if "steps" not in spec.parent.relative_to(root).parts]
@@ -387,6 +372,8 @@ class Agent:
                 try:
                     self.step()
                     delay = 5.0
+                    if self.after_step is not None:
+                        self.after_step()
                 except DashboardError as error:
                     if error.status in (401, 403):
                         log.warning("refused by the dashboard (%s): is the token the Space "
@@ -413,59 +400,27 @@ def _is_heavy(path: list) -> bool:
                                  and path[2] in _delta.HEAVY)
 
 
-# ── running it detached ───────────────────────────────────────────────────────
-
-def _pid_file() -> Path:
-    from .. import paths
-
-    return paths.directory("monitor") / "agent.pid"
-
+# ── running it: the useml daemon runs the agent (useml.daemon) ─────────────────
 
 def agent_pid() -> int | None:
-    from ..exp._launch import alive
+    """The pid of this machine's useml daemon, which runs the agent."""
+    from ..daemon import _process
 
-    try:
-        pid = int(_pid_file().read_text().strip())
-    except (OSError, ValueError):
-        return None
-    return pid if alive(pid) else None
+    return _process.pid()
 
 
 def start() -> dict:
-    """Start the agent in tmux (session `useml-monitor`) or detached; once per machine."""
-    import shlex
-    import subprocess
+    """Start this machine's useml daemon (it runs the agent)."""
+    from ..daemon import _process
 
-    from ..exp._launch import tmux_available
-
-    running = agent_pid()
-    if running:
-        return {"already": True, "pid": running}
     load_settings()                                     # fail now on a bad config
-    entry = ("import sys; from useml.monitor._agent import main; sys.exit(main())")
-    command = [sys.executable, "-c", entry]
-    if tmux_available():
-        subprocess.run(["tmux", "kill-session", "-t", "=useml-monitor"], capture_output=True)
-        result = subprocess.run(["tmux", "new-session", "-d", "-s", "useml-monitor", "-c",
-                                 os.getcwd(), " ".join(shlex.quote(p) for p in command)],
-                                capture_output=True, text=True)
-        if result.returncode == 0:
-            for _ in range(50):
-                if agent_pid():
-                    break
-                time.sleep(0.1)
-            return {"backend": "tmux", "session": "useml-monitor", "pid": agent_pid()}
-    process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                               stderr=subprocess.DEVNULL, start_new_session=True,
-                               cwd=os.getcwd())
-    import threading
+    return _process.start()
 
-    threading.Thread(target=process.wait, daemon=True).start()
-    for _ in range(100):                     # until it says it runs (its pid file), ≤ 10 s
-        if agent_pid() or process.poll() is not None:
-            break
-        time.sleep(0.1)
-    return {"backend": "detached", "pid": process.pid}
+
+def stop(timeout: float = 15.0) -> bool:
+    from ..daemon import _process
+
+    return _process.stop(timeout)
 
 
 def resend() -> int:
@@ -485,32 +440,3 @@ def resend() -> int:
     return count
 
 
-def stop(timeout: float = 15.0) -> bool:
-    """Stop the agent and wait until it is gone (so that `start` right after works)."""
-    pid = agent_pid()
-    if not pid:
-        return False
-    os.kill(pid, signal.SIGTERM)
-    deadline = time.time() + timeout
-    while agent_pid() and time.time() < deadline:
-        time.sleep(0.2)
-    if agent_pid():
-        os.kill(pid, signal.SIGKILL)
-        time.sleep(0.2)
-    return True
-
-
-def main() -> int:
-    import useml  # noqa: F401  - paths and download policy
-
-    _log_to_file()
-    _pid_file().write_text(str(os.getpid()))
-    try:
-        Agent().run()
-    finally:
-        try:
-            if _pid_file().read_text().strip() == str(os.getpid()):
-                _pid_file().unlink()
-        except OSError:
-            pass
-    return 0

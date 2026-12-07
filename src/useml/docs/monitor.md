@@ -92,7 +92,8 @@ pip install -U "useml[monitor]"
 hf auth login                      # once per machine (a write token to create the Space)
 useml monitor snapshot             # read what would leave this machine
 useml monitor deploy               # creates <you>/useml-monitor, PRIVATE
-useml monitor start                # the agent, in tmux or detached; survives logout
+useml daemon start                 # the daemon runs the agent; survives logout
+useml daemon install               # or: start it with the machine (systemd / launchd)
 ```
 
 `deploy` refuses to upload into an existing Space that is public. It records the Space in
@@ -100,14 +101,16 @@ the machine config (`[monitor] space`). It also creates the private dataset wher
 dashboard keeps the history of projects, and prints the two steps that let the Space write
 there (a token you create, a secret you add); `--no-history` skips it. See
 [projects.md](projects.md). On other machines, add the same line, log in to
-Hugging Face, and run `useml monitor start`.
+Hugging Face, and run `useml daemon start`. The agent reports the experiences of every
+project registered with the daemon (see [daemon.md](daemon.md)).
 
 ```bash
-useml monitor status               # agent running? which dashboard? what is shared?
-useml monitor stop
+useml daemon status                # running? which dashboard? which projects? live or idle?
+useml daemon stop
 ```
 
-The agent's log is `<useml home>/logs/monitor.log`.
+The daemon's log is `<useml home>/logs/daemon.log` (`useml daemon logs`). `useml monitor
+start | stop | status` still work: they are the same commands.
 
 ## Choose what leaves the machine
 
@@ -160,7 +163,7 @@ useml monitor code on        # off, or status
 useml monitor resend         # the runs already sent get their sources too
 ```
 
-Restart the agent after it (`useml monitor stop`, then `useml monitor start`). This is
+No restart needed: the agent reads the setting again at its next push. This is
 code, not personal data, but it is then stored by Hugging Face in your private dataset:
 choose per machine, per what the code is allowed to do. What is sent, and what it costs:
 

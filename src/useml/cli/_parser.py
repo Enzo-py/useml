@@ -242,6 +242,21 @@ def build_parser() -> argparse.ArgumentParser:
     info_machine.add_argument("ref")
     commands.add_parser("mcp", help="an MCP server (stdio) giving AI assistants the info views")
 
+    daemon_parser = commands.add_parser("daemon", help="one useml per machine, in the background")
+    daemon_commands = daemon_parser.add_subparsers(dest="daemon_command", required=True)
+    daemon_add = daemon_commands.add_parser("add", help="register a project (default: the current one)")
+    daemon_add.add_argument("folder", nargs="?")
+    daemon_remove = daemon_commands.add_parser("remove", help="forget a project (its files stay)")
+    daemon_remove.add_argument("folder")
+    daemon_commands.add_parser("ls", help="the registered projects")
+    for name, text in (("start", "start it (once per machine)"), ("stop", "stop it"),
+                       ("restart", "stop, then start"), ("status", "what it does"),
+                       ("install", "start it with the machine (systemd --user / launchd)"),
+                       ("uninstall", "no longer start it with the machine")):
+        daemon_commands.add_parser(name, help=text)
+    daemon_logs = daemon_commands.add_parser("logs", help="the end of its log")
+    daemon_logs.add_argument("-n", "--lines", type=int, default=40)
+
     monitor_parser = commands.add_parser("monitor", help="the private dashboard and its agent")
     monitor_commands = monitor_parser.add_subparsers(dest="monitor_command", required=True)
     snapshot_parser = monitor_commands.add_parser("snapshot")
@@ -257,7 +272,7 @@ def build_parser() -> argparse.ArgumentParser:
     deploy_parser.add_argument("--no-history", action="store_true",
                                help="no private dataset for the records of finished runs")
     for name in ("start", "stop", "status"):
-        monitor_commands.add_parser(name)
+        monitor_commands.add_parser(name, help=f"= useml daemon {name}")
     monitor_commands.add_parser("resend", help="send every run record again (fills old ones)")
     code_parser = monitor_commands.add_parser(
         "code", help="send the source of the blocks declared with @useml.block (off by default)")

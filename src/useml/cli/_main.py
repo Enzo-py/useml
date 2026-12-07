@@ -64,6 +64,10 @@ def _main(argv=None) -> int:
         return _exp(args)
     if args.command == "datasets":
         return _datasets(args)
+    if args.command == "daemon":
+        from ._daemon import _daemon
+
+        return _daemon(args)
     if args.command == "monitor":
         return _monitor(args)
     if args.command == "project":

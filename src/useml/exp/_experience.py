@@ -198,6 +198,9 @@ class Experience:
         done = [entry["name"] for entry in self.steps() if entry["done"]]
         _progress.note(f"{self.name}: {len(todo)} step(s) to run {todo}"
                        + (f", {len(done)} already done" if done else ""))
+        from ..daemon._registry import auto_add
+
+        auto_add(self.folder)                  # the daemon of this machine looks after it
         env = dict(os.environ)
         if gpu is not None:
             env["CUDA_VISIBLE_DEVICES"] = ",".join(str(g) for g in gpu) \

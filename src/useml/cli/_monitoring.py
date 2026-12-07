@@ -30,7 +30,7 @@ def _monitor(args) -> int:
             print("to keep it, once (useml never handles this token):")
             for number, line in enumerate(result["history_steps"], 1):
                 print(f"  {number}. {line}")
-        print("next: useml monitor start   (on each machine that should report)")
+        print("next: useml daemon start   (on each machine that should report; `useml daemon install` to start it with the machine)")
         return 0
     if command in ("code", "examples"):
         from .. import _settings
@@ -77,20 +77,10 @@ def _monitor(args) -> int:
         print(f"{count} run records will be sent again by the agent (about 10 per push); "
               f"the dashboard keeps the newer ones")
         return 0
-    if command == "start":
-        result = monitor.start()
-        if result.get("already"):
-            print(f"agent already running (pid {result['pid']})")
-        else:
-            where = f"tmux session {result['session']}" if result.get("backend") == "tmux" \
-                else f"detached, pid {result['pid']}"
-            print(f"agent started: {where}; log: useml paths → <home>/logs/monitor.log")
-        return 0
-    if command == "stop":
-        print("agent stopped" if monitor.stop() else "no agent running")
-        return 0
-    if command == "status":
-        for key, value in monitor.status().items():
-            print(f"  {key:<12} {value}")
-        return 0
+    if command in ("start", "stop", "status"):      # the daemon runs the agent now
+        from types import SimpleNamespace
+
+        from ._daemon import _daemon
+
+        return _daemon(SimpleNamespace(daemon_command=command))
     return 1

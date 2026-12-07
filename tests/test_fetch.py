@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import http.server
 import io
-import os
 import tarfile
 import threading
 import zipfile
@@ -11,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from useml import hub
-from useml.hub import _fetch, _scan
+from useml.hub import _fetch
 
 
 class _RangeHandler(http.server.SimpleHTTPRequestHandler):

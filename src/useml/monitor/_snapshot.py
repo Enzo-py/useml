@@ -27,11 +27,18 @@ MAX_METRIC_POINTS = 500
 
 
 def experience_roots(config: dict) -> list[Path]:
+    """`[monitor] roots` if set; else the experiences of the projects registered with the
+    daemon (`useml daemon ls`), and those of the current project."""
     if config["roots"]:
         return config["roots"]
+    from ..daemon._registry import experience_roots as registered
     from ..exp import root
 
-    return [root()]
+    found = registered()
+    here = root()
+    if here.is_dir() and here.resolve() not in {r.resolve() for r in found}:
+        found.append(here)
+    return found or [here]
 
 
 def _experiences(roots: list[Path]):

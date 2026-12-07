@@ -134,7 +134,7 @@ def _released(app, client):
 
 # ── end to end: a real agent, a real dashboard ───────────────────────────────
 
-def test_a_change_reaches_the_page_within_seconds_over_one_connection(experiences, served):
+def test_a_change_reaches_the_page_within_seconds_over_one_connection(experiences, served):  # noqa: F811
     def get(path):
         request = urllib.request.Request(f"{served}{path}",
                                          headers={"Cookie": "useml_monitor=local-secret"})

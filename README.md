@@ -216,11 +216,11 @@ useml exp stop vision/baseline
 ```bash
 useml monitor snapshot        # exactly what would leave this machine
 useml monitor deploy          # a PRIVATE Hugging Face Space (once)
-useml monitor start           # one agent per machine: outgoing connections only
+useml daemon start            # one useml per machine: outgoing connections only
 ```
 
 Machines open no port: each agent keeps an outgoing HTTPS connection to the Space, which
-can only ask it for a fresh snapshot; the page refreshes itself every 10 s and shows
+can only ask it for a fresh snapshot; the page is live (a change shows within seconds) and shows
 first what is running or failed, with progress and curves. `[monitor] share`
 chooses what is sent; paths, hostname and user name are masked; code never leaves. The
 setup view shows useml's state on each machine and writes the `useml settings set …`

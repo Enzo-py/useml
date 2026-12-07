@@ -31,6 +31,19 @@ Monitor
   replaces it. The auto-refresh menu (5 s … 1 min) becomes live / paused.
 - Agents of useml 2 keep working with a 3.0 dashboard (`/agent/wait`, `/agent/push`).
 
+Daemon (`useml daemon`, see `useml docs daemon`)
+- One useml per machine, in the background: one process, one thread, no port. It runs
+  the monitor agent for EVERY project of the machine, wherever an experience was
+  launched from (before: the projects under the folder the agent was started in).
+- Projects register themselves the first time one of their experiences runs
+  (`[daemon] auto_add = false` to turn off), or by hand: `useml daemon add | remove | ls`.
+- `useml daemon start | stop | restart | status | logs`; `status` says whether a page
+  is watching (live) or not (idle), the last push and the projects.
+- `useml daemon install`: started with the machine by systemd (user service) or launchd.
+- Breaking: `useml monitor start | stop | status` are now the daemon's; its log is
+  `<home>/logs/daemon.log` (was monitor.log), its pid `<home>/daemon/useml.pid`, its tmux
+  session `useml` (was `useml-monitor`).
+
 Errors and logs
 - Every error useml raises on purpose is a `useml.UsemlError` (`useml.errors`): `UsageError`,
   `NotFoundError`, `ExperienceError`, `DataError`, `DownloadError`, `StoreError`,
@@ -52,8 +65,9 @@ Code
   `test` extra installs what the suite imports. CI on GitHub Actions: Python 3.10 to 3.12,
   Linux and macOS, plus a job with PyTorch.
 
-To do (when released): `useml monitor deploy` (the dashboard), then
-`useml monitor stop && useml monitor start` on each machine; replace `min_interval` by
+To do (when released): `useml monitor deploy` (the dashboard), then on each machine
+stop the old agent (`tmux kill-session -t useml-monitor`, or kill the pid in
+`<home>/monitor/agent.pid`) and `useml daemon start` (or `useml daemon install`); replace `min_interval` by
 `live_interval` in `[monitor]` if you set it.
 
 ## 2.9.6 — 2026-12-04

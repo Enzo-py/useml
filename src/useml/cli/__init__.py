@@ -34,7 +34,7 @@
     useml monitor snapshot [--light]  exactly what the agent would send, with your settings
     useml monitor serve [--port N]    the dashboard on this machine only (127.0.0.1)
     useml monitor deploy [--space ID] create the private Hugging Face Space
-    useml monitor start | stop | status   the agent of this machine
+    useml daemon add | ls | start | stop | status | install   one useml per machine, in the background
 
     useml config ls                   every config, by kind
     useml config show <name> [key=value ...]   the resolved YAML and its hash

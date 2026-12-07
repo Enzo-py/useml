@@ -25,6 +25,7 @@ Each module works on its own: a project can use only `useml.hub`, or only `useml
 
 ## Reference
 
+- [daemon.md](daemon.md) — one useml per machine, in the background: its projects, starting it with the machine.
 - [reference.md](reference.md) — every setting, environment variable and command.
 - [faq.md](faq.md) — short answers to common questions.
 - [SKILL.md](SKILL.md) — instructions for an AI coding assistant working with useml.
