@@ -85,4 +85,6 @@ useml store check --repair                # missing files, orphans, leftovers
 useml store move /new/disk/store          # copy, verify, then switch
 ```
 
-Nothing is ever deleted automatically.
+Only the useml daemon deletes on its own: every hour, when the store exceeds `max_size`,
+it collects down to it like `useml store gc --apply` (pinned entries and precious spaces
+kept). `[daemon] store_gc = false` turns that off; without `max_size` it does nothing.

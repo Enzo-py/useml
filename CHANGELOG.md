@@ -40,6 +40,15 @@ Daemon (`useml daemon`, see `useml docs daemon`)
 - `useml daemon start | stop | restart | status | logs`; `status` says whether a page
   is watching (live) or not (idle), the last push and the projects.
 - `useml daemon install`: started with the machine by systemd (user service) or launchd.
+  When the service manager refuses (no systemd user session over ssh), `install` says why
+  and leaves nothing half-installed.
+- Its duties, each at its own pace: every minute, a run whose processes are all gone (a
+  reboot, a killed supervisor) is marked `died` and announced with `[exp] notify`, once;
+  every hour, the store beyond `[store] max_size` is collected down to it (pinned entries
+  and precious spaces kept). `useml daemon status` shows what each did last;
+  `[daemon] watch_runs = false` / `store_gc = false` turn them off.
+- Breaking: with `[store] max_size` set and the daemon running, the store is now collected
+  automatically (before: only by `useml store gc`).
 - Breaking: `useml monitor start | stop | status` are now the daemon's; its log is
   `<home>/logs/daemon.log` (was monitor.log), its pid `<home>/daemon/useml.pid`, its tmux
   session `useml` (was `useml-monitor`).

@@ -44,6 +44,12 @@ def _status() -> int:
     print(f"  projects    {len(projects)}" + ("" if projects else "  → useml daemon add <folder>"))
     for project in projects:
         print(f"    {project['name']:<24} {project['folder']}" + ("" if project["exists"] else "  (missing)"))
+    duties = found.get("duties") or {}
+    if found["running"] and duties:
+        print("  duties")
+        for name, last in sorted(duties.items()):
+            said = last.get("result") or f"failed: {last.get('error')}"
+            print(f"    {name:<8} {said}  ({_ago(time.time() - last['at'])})")
     print(f"  log         {found['log']}")
     return 0
 

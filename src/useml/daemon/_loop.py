@@ -5,6 +5,8 @@ What it does, in turn:
   request to it at a time (see monitor/_agent: 50 s when nobody watches, 1.5 s when
   someone does), reporting the experiences of every registered project;
 - without a dashboard: it waits, and checks the settings again every minute;
+- between two exchanges: the upkeep of the machine (`_duties`: runs that died without a
+  word, the store beyond its budget), each at its own pace;
 - after each round: a status line in `<home>/daemon/status.json` (`useml daemon status`).
 
 It reads the settings again at each round: `useml settings set monitor.…`,
@@ -22,6 +24,7 @@ import time
 from .._log import logger
 from ..errors import UsemlError
 from . import _process
+from ._duties import Duties
 
 log = logger("daemon")
 
@@ -35,6 +38,13 @@ class Daemon:
         self.started = time.time()
         self.agent = None
         self._status_at = 0.0
+        self.duties = Duties()
+        self.note = None                       # why there is no agent
+
+    def upkeep(self) -> None:
+        """The duties whose time has come, then the status line."""
+        self.duties.due()
+        self.status()
 
     def status(self, *, force: bool = False, **fields) -> None:
         if not force and time.time() - self._status_at < STATUS_EVERY:
@@ -42,12 +52,14 @@ class Daemon:
         self._status_at = time.time()
         agent = self.agent
         out = {"pid": os.getpid(), "started": self.started, "updated": time.time(),
-               "python": sys.executable}
+               "python": sys.executable, "duties": self.duties.summary()}
         if agent is not None:
             out.update(dashboard=agent.url, machine=agent.alias,
                        pace="live" if agent.watched else "idle",
                        last_push=agent.last_push or None, pushes=dict(agent.pushes),
                        roots=[str(r) for r in agent.roots()])
+        elif self.note:
+            out.update(dashboard=None, note=self.note)
         out.update(fields)
         try:
             _process.write_status(out)
@@ -75,19 +87,22 @@ class Daemon:
 
         try:
             self.agent = Agent()
+            self.note = None
         except UsemlError as error:            # no dashboard, no token, a bad setting
             self.agent = None
-            self.status(force=True, dashboard=None, note=str(error))
+            self.note = str(error)
+            self.status(force=True)
             self._sleep(NO_DASHBOARD_WAIT)
             return
-        self.agent.after_step = lambda: self.status()
+        self.agent.after_step = self.upkeep
         self.status(force=True)
         self.agent.run()                       # until stopped
 
     def _sleep(self, seconds: float) -> None:
         end = time.time() + seconds
         while self.running and time.time() < end:
-            time.sleep(min(1.0, end - time.time()))
+            self.upkeep()
+            time.sleep(max(0.0, min(1.0, end - time.time())))
 
 
 def _log_to_file() -> None:

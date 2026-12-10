@@ -385,6 +385,8 @@ class Agent:
                         log.warning("%s; retrying in %.0f s", error, delay)
                     self._sleep(delay)
                     delay = min(delay * 2, 300.0)
+                    if self.after_step is not None:      # the daemon's duties go on
+                        self.after_step()
         finally:
             self.link.close()
             log.info("agent stopped")

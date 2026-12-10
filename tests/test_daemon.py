@@ -127,3 +127,118 @@ def test_cli(machine, capsys):
     out = capsys.readouterr().out
     assert "stopped" in out and "projects    1" in out
     assert main(["monitor", "status"]) == 0 and "useml daemon" in capsys.readouterr().out
+
+
+# ── the duties: upkeep of the machine ────────────────────────────────────────
+
+def _dead_run(root: Path, name: str, **state) -> Path:
+    import json
+    import platform
+
+    folder = root / name
+    folder.mkdir(parents=True)
+    (folder / "state.json").write_text(json.dumps(
+        {"status": "running", "host": platform.node(), "name": name, "pid": 999_999_999,
+         "launched": time.time() - 3600, "supervisor_heartbeat": time.time() - 600, **state}))
+    return folder
+
+
+def test_watch_runs_marks_and_announces_a_dead_run_once(machine):
+    from useml.daemon._duties import watch_runs
+    from useml.exp._runtime import read_state
+
+    said = machine / "notified.txt"
+    (machine / "machine.toml").write_text(
+        f'[exp]\nnotify = "echo $USEML_EXP_NAME $USEML_EXP_STATUS >> {said}"\n')
+    root = machine / "exps"
+    dead = _dead_run(root, "vision/a")
+    _dead_run(root, "elsewhere", host="another-machine")        # cannot be checked from here
+    alive = _dead_run(root, "alive", pid=os.getpid())
+    assert watch_runs([root]) == "1 died: vision/a"
+    assert read_state(dead)["status"] == "died" and "daemon" in read_state(dead)["error"]
+    assert read_state(alive)["status"] == "running"
+    assert read_state(root / "elsewhere")["status"] == "running"
+    assert said.read_text().split() == ["vision/a", "died"]
+    assert watch_runs([root]) == "no run died"                 # announced once
+    assert said.read_text().count("died") == 1
+
+
+def test_store_duty_collects_down_to_the_budget(machine):
+    from useml import store as stores
+    from useml.daemon._duties import collect_store
+
+    assert collect_store() == "no budget ([store] max_size)"
+    (machine / "machine.toml").write_text('[store]\nmax_size = "3KB"\n')
+    assert collect_store() == "no store"
+    store = stores.open()
+    store.declare("cache/cheap", cost="cheap")
+    store.declare("cache/kept", cost="precious")
+    for index in range(4):
+        store.put("cache/cheap", index, "x" * 2000)
+    store.put("cache/kept", 0, "y" * 1500)
+    said = collect_store()
+    assert "entries removed" in said
+    assert store.total_bytes() <= 3000 and store.get("cache/kept", 0) is not None
+
+
+def test_duties_run_at_their_pace_and_never_stop_the_daemon(machine, monkeypatch):
+    from useml.daemon import _duties
+
+    calls = []
+    monkeypatch.setattr(_duties, "watch_runs", lambda: calls.append("runs") or "ok")
+    monkeypatch.setattr(_duties, "collect_store", lambda: 1 / 0)
+    duties = _duties.Duties()
+    duties.due(now=1000.0)
+    duties.due(now=1010.0)                                     # too early for both
+    assert calls == ["runs"]
+    assert duties.summary()["store"]["error"].startswith("ZeroDivisionError")
+    duties.due(now=1000.0 + _duties.RUNS_EVERY)
+    assert calls == ["runs", "runs"]
+    (machine / "machine.toml").write_text("[daemon]\nwatch_runs = false\n")
+    duties.due(now=5000.0)
+    assert duties.summary()["runs"]["result"] == "off" and calls == ["runs", "runs"]
+
+
+def test_install_with_systemd_and_a_refusal(machine, monkeypatch):
+    import subprocess
+
+    from useml.errors import UsageError
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(machine / "xdg"))
+    monkeypatch.setattr(_boot, "manager", lambda: "systemd")
+    monkeypatch.setattr(_boot, "linger_off", lambda: False)
+    monkeypatch.setattr(_process, "_wait_for_pid", lambda seconds: 4242)
+    calls, refuse = [], {}
+
+    def run(*command):
+        calls.append(command[2:])
+        code = 1 if command[2] in refuse else 0
+        return subprocess.CompletedProcess(command, code, "", refuse.get(command[2], ""))
+
+    monkeypatch.setattr(_boot, "_run", run)
+    out = _boot.install()
+    assert out["pid"] == 4242 and _boot.installed()
+    assert calls == [("daemon-reload",), ("enable", "--now", "useml.service")]
+    assert "network-online" not in _boot.service_file().read_text()  # a system target
+    assert _boot.uninstall() is True and not _boot.installed()
+    refuse["daemon-reload"] = "Failed to connect to bus: No medium found"
+    with pytest.raises(UsageError, match="enable-linger"):
+        _boot.install()
+    assert not _boot.installed()                    # no half-installed service
+
+
+def test_install_with_launchd_loads_again_an_older_install(machine, monkeypatch):
+    import subprocess
+
+    monkeypatch.setattr(_boot, "manager", lambda: "launchd")
+    monkeypatch.setattr(_boot, "service_file", lambda: machine / "agents" / "io.useml.daemon.plist")
+    monkeypatch.setattr(_process, "_wait_for_pid", lambda seconds: 7)
+    calls, answers = [], [1, 0, 0]                 # bootstrap refused (loaded), bootout, again
+
+    def run(*command):
+        calls.append(command[1])
+        return subprocess.CompletedProcess(command, answers.pop(0), "", "5: Input/output error")
+
+    monkeypatch.setattr(_boot, "_run", run)
+    assert _boot.install()["manager"] == "launchd"
+    assert calls == ["bootstrap", "bootout", "bootstrap"] and _boot.installed()

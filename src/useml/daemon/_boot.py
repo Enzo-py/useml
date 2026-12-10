@@ -63,9 +63,7 @@ def systemd_unit() -> str:
                       for part in _process.command())
     return (
         "[Unit]\n"
-        "Description=useml daemon: this machine's projects and its dashboard agent\n"
-        "After=network-online.target\n"
-        "Wants=network-online.target\n\n"
+        "Description=useml daemon: this machine's projects and its dashboard agent\n\n"
         "[Service]\n"
         f"ExecStart={python}\n"
         f"{environment}"
@@ -106,8 +104,16 @@ def linger_off() -> bool:
     return result.returncode == 0 and result.stdout.strip() == "Linger=no"
 
 
+def _failed(path: Path, result: subprocess.CompletedProcess, hint: str):
+    path.unlink(missing_ok=True)          # not installed: `status` must not say it is
+    said = (result.stderr or result.stdout).strip().splitlines()
+    raise UsageError(f"the service could not be installed: {said[-1] if said else 'error'}. "
+                     f"{hint} Meanwhile `useml daemon start` runs it in tmux.")
+
+
 def install() -> dict:
-    """Write the service, then enable and start it. Stops a daemon started by hand first."""
+    """Write the service, then enable and start it. Stops a daemon started by hand first.
+    Raises (and leaves no service file) when the service manager refuses."""
     kind = manager()
     if kind is None:
         raise UsageError("no service manager here (systemd --user or launchd): "
@@ -117,11 +123,22 @@ def install() -> dict:
     path.parent.mkdir(parents=True, exist_ok=True)
     if kind == "systemd":
         path.write_text(systemd_unit())
-        _run("systemctl", "--user", "daemon-reload")
-        _run("systemctl", "--user", "enable", "--now", UNIT)
+        reloaded = _run("systemctl", "--user", "daemon-reload")
+        if reloaded.returncode:
+            _failed(path, reloaded, "There is no systemd user session here (common over ssh): "
+                    "`loginctl enable-linger $USER`, log in again, and retry.")
+        enabled = _run("systemctl", "--user", "enable", "--now", UNIT)
+        if enabled.returncode:
+            _failed(path, enabled, f"`journalctl --user -u {UNIT}` says why.")
     else:
         path.write_bytes(launchd_plist())
-        _run("launchctl", "bootstrap", f"gui/{os.getuid()}", str(path))
+        domain = f"gui/{os.getuid()}"
+        loaded = _run("launchctl", "bootstrap", domain, str(path))
+        if loaded.returncode:                    # loaded already (an older install): again
+            _run("launchctl", "bootout", f"{domain}/{LABEL}")
+            loaded = _run("launchctl", "bootstrap", domain, str(path))
+        if loaded.returncode:
+            _failed(path, loaded, f"`launchctl print {domain}/{LABEL}` says why.")
     return {"manager": kind, "file": str(path), "pid": _process._wait_for_pid(10.0),
             "linger_off": linger_off()}
 
