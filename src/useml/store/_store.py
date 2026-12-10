@@ -46,6 +46,8 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from ._spaces import Space, cost_rank
+from ..errors import UndeclaredSpaceError  # noqa: F401 - raised here, defined there
+from ..errors import StoreError, UsageError
 
 INLINE_LIMIT = 64 * 1024
 SCHEMA_VERSION = 3
@@ -108,10 +110,6 @@ CREATE TABLE IF NOT EXISTS spaces (
 """
 
 
-class UndeclaredSpaceError(KeyError):
-    pass
-
-
 def canonical_key(key) -> str:
     """The key as canonical JSON: same fields → same text, whatever their order."""
     return json.dumps(key, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
@@ -160,7 +158,7 @@ class Store:
                 connection.execute("INSERT INTO settings (name, value) VALUES ('schema', ?)",
                                    (str(SCHEMA_VERSION),))
             elif int(row[0]) < 2:
-                raise RuntimeError(
+                raise StoreError(
                     f"{self.index_path} uses schema {row[0]}, older than the oldest "
                     f"this useml reads (2)")
             elif int(row[0]) < SCHEMA_VERSION:
@@ -168,7 +166,7 @@ class Store:
                 connection.execute("UPDATE settings SET value = ? WHERE name = 'schema'",
                                    (str(SCHEMA_VERSION),))
             elif int(row[0]) > SCHEMA_VERSION:
-                raise RuntimeError(f"{self.index_path} uses schema {row[0]}, newer than "
+                raise StoreError(f"{self.index_path} uses schema {row[0]}, newer than "
                                    f"this useml ({SCHEMA_VERSION}): upgrade useml")
             self._connection = connection
             self._connection_pid = os.getpid()
@@ -305,7 +303,7 @@ class Store:
             if not path.exists():
                 raise FileNotFoundError(path)
             return path
-        raise ValueError(f"unknown entry kind {kind!r}")
+        raise UsageError(f"unknown entry kind {kind!r}")
 
     # ── writing ──────────────────────────────────────────────────────────────
 

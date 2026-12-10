@@ -20,11 +20,11 @@ _MARKER_RE = re.compile(r"^<!-- written by `useml skill install` \(useml [^)]*\)
 
 
 def _version() -> str:
-    try:
-        from importlib.metadata import version
+    from importlib.metadata import PackageNotFoundError, version
 
+    try:
         return version("useml")
-    except Exception:                                        # noqa: BLE001
+    except PackageNotFoundError:                                 # a source checkout
         return "unknown"
 
 

@@ -36,6 +36,9 @@ import time
 from pathlib import Path
 
 from ._runtime import read_state, write_state
+from .._log import logger
+
+log = logger("exp.supervise")
 
 HEARTBEAT_SECONDS = 15
 
@@ -175,8 +178,8 @@ def _notify(folder: Path, status: str, message: str) -> None:
         env = dict(os.environ, USEML_EXP_NAME=read_state(folder).get("name", folder.name),
                    USEML_EXP_STATUS=status, USEML_EXP_MESSAGE=message[:1000])
         subprocess.run(command, shell=True, env=env, timeout=60, capture_output=True)
-    except Exception:                                         # noqa: BLE001
-        pass
+    except Exception as error:                                         # noqa: BLE001
+        log.warning("the exp.notify command failed: %s: %s", type(error).__name__, error)
 
 
 def supervise(folder) -> int:

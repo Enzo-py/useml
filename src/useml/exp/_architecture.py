@@ -31,6 +31,9 @@ import sys
 import sysconfig
 import textwrap
 from pathlib import Path
+from .._log import logger
+
+log = logger("exp.architecture")
 
 MAX_DEPTH = 6
 MAX_CHILDREN = 40
@@ -151,7 +154,8 @@ def capture(value, folder: Path) -> Path | None:
     """Write `architecture.json` in `folder` for the modules of `value`; None if none."""
     try:
         found = {name: describe(module) for name, module in _modules_in(value)}
-    except Exception:                                        # noqa: BLE001 - never fail a step
+    except Exception as error:                                        # noqa: BLE001 - never fail a step
+        log.debug("capture: %s: %s", type(error).__name__, error)
         return None
     if not found:
         return None

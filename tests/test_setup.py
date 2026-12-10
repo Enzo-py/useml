@@ -200,6 +200,9 @@ def test_unknown_and_mistyped_keys_are_failures_with_a_fix(machine, tmp_path):
 
 
 def test_folders_that_cannot_be_written_or_sit_in_the_home(machine, tmp_path, monkeypatch):
+    from useml import paths
+
+    monkeypatch.setattr(paths, "TEMPORARY_FOLDERS", ())    # pytest's tmp_path may be in /tmp
     blocked = tmp_path / "file-not-folder"
     blocked.write_text("x")
     home = tmp_path / "home"

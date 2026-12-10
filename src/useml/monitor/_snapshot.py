@@ -15,7 +15,10 @@ import subprocess
 import time
 from pathlib import Path
 
+from .._log import logger, read_json, warn_once
 from ._share import Masker, settings as load_settings, wanted
+
+log = logger("monitor.snapshot")
 
 MAX_RESULT_BYTES = 64 * 1024
 MAX_FIGURE_BYTES = 400 * 1024
@@ -24,11 +27,18 @@ MAX_METRIC_POINTS = 500
 
 
 def experience_roots(config: dict) -> list[Path]:
+    """`[monitor] roots` if set; else the experiences of the projects registered with the
+    daemon (`useml daemon ls`), and those of the current project."""
     if config["roots"]:
         return config["roots"]
+    from ..daemon._registry import experience_roots as registered
     from ..exp import root
 
-    return [root()]
+    found = registered()
+    here = root()
+    if here.is_dir() and here.resolve() not in {r.resolve() for r in found}:
+        found.append(here)
+    return found or [here]
 
 
 def _experiences(roots: list[Path]):
@@ -69,26 +79,34 @@ def _tail(path: Path, lines: int) -> list[str]:
 
 def _metrics(step_dir: Path) -> list[dict]:
     points = []
-    index = step_dir / "checkpoints" / "index.json"
-    if index.exists():
-        try:
-            for entry in json.loads(index.read_text()):
-                values = {k: v for k, v in entry.get("metrics", {}).items()
-                          if isinstance(v, (int, float))}
-                if values:
-                    points.append({"step": entry["step"], **values})
-        except (OSError, ValueError, KeyError):
-            pass
+    index = read_json(step_dir / "checkpoints" / "index.json", [],
+                      meaning="its checkpoint metrics are not shown")
+    for entry in index if isinstance(index, list) else []:
+        if isinstance(entry, dict) and "step" in entry:
+            values = {k: v for k, v in (entry.get("metrics") or {}).items()
+                      if isinstance(v, (int, float))}
+            if values:
+                points.append({"step": entry["step"], **values})
     live = step_dir / "metrics.jsonl"
-    if live.exists():
+    try:
+        lines = live.read_text().splitlines()
+    except FileNotFoundError:
+        lines = []
+    except OSError as error:
+        log.warning("%s is unreadable (%s): its curves are not shown", live, error)
+        lines = []
+    for number, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
         try:
-            for line in live.read_text().splitlines():
-                if line.strip():
-                    entry = json.loads(line)
-                    points.append({k: v for k, v in entry.items()
-                                   if isinstance(v, (int, float)) and k != "time"})
-        except (OSError, ValueError):
-            pass
+            entry = json.loads(line)
+        except ValueError:
+            if number < len(lines):           # the last line may be half written: not an error
+                warn_once((str(live), number), "%s: line %d is not JSON, skipped", live, number)
+            continue
+        if isinstance(entry, dict):
+            points.append({k: v for k, v in entry.items()
+                           if isinstance(v, (int, float)) and k != "time"})
     points.sort(key=lambda point: point.get("step", 0))
     if len(points) > MAX_METRIC_POINTS:                     # keep the shape, not every point
         stride = len(points) / MAX_METRIC_POINTS
@@ -110,8 +128,8 @@ def _configs(spec: dict) -> list[dict]:
 
             entry["yaml"] = config.load_raw(recipe["name"], recipe.get("kind"),
                                             overrides=recipe.get("overrides")).to_yaml()
-        except Exception:                                    # noqa: BLE001 - library elsewhere
-            pass
+        except Exception as error:                                    # noqa: BLE001 - library elsewhere
+            log.debug("_configs: %s: %s", type(error).__name__, error)
         out.append(entry)
     return out
 
@@ -380,8 +398,8 @@ def describe_setup(roots: list[Path]) -> dict:
         if warning:
             info["warnings"] = [warning]
             info["suggestions"].append("loginctl enable-linger $USER")
-    except Exception:                                        # noqa: BLE001
-        pass
+    except Exception as error:                                        # noqa: BLE001
+        log.debug("describe_setup: %s: %s", type(error).__name__, error)
     try:
         from .._setup import checks
 
@@ -438,7 +456,46 @@ def _public(project: dict) -> dict:
         for name, written in (project.get("cards") or {}).items():
             cards[name] = {**cards.get(name, {}), **written}      # what is written wins
         out["cards"] = cards
+    models = _models(project.get("folder"))
+    if models:
+        out["models"] = models
     return out
+
+
+_MODELS_CACHE: dict = {}
+MAX_MODELS = 400
+
+
+def _models(folder) -> list[dict] | None:
+    """The project's config catalogue (every model, run or not), read again only when a
+    YAML file changed. Nothing is imported."""
+    if not folder:
+        return None
+    from ..config._catalogue import for_project
+
+    root = Path(folder) / "configs"
+    try:
+        from .._project import section
+
+        base, settings = section("config", folder)
+        if settings is not None:
+            root = base / settings.get("root", "configs")
+        stamp = max((p.stat().st_mtime for p in root.rglob("*.y*ml")), default=0) \
+            if root.is_dir() else 0
+    except OSError:
+        return None
+    cached = _MODELS_CACHE.get(str(folder))
+    if cached and cached[0] == stamp:
+        return cached[1]
+    try:
+        entries = (for_project(folder) or [])[:MAX_MODELS]
+    except Exception as error:                                  # noqa: BLE001 - never fails a push
+        log.warning("cannot read the configs of %s: %s", folder, error)
+        entries = []
+    for entry in entries:
+        entry.pop("file", None)                   # a path of this machine: not shared
+    _MODELS_CACHE[str(folder)] = (stamp, entries)
+    return entries
 
 
 MAX_EXAMPLES_PER_PUSH = 2 * 1024 * 1024    # bytes of example previews in one push

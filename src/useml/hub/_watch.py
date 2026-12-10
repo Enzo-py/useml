@@ -19,6 +19,7 @@ import signal
 import subprocess
 import time
 from pathlib import Path
+from ..errors import UsageError
 
 
 def _psutil():
@@ -133,7 +134,7 @@ def watch(command=None, *, pid: int | None = None, max_connections: int = 3,
           interval: float = 1.0, sustained: int = 3, kill: bool = True, log_path=None) -> int:
     """Run `command` (a list) under watch, or watch `pid`. Returns an exit code."""
     if (command is None) == (pid is None):
-        raise ValueError("pass exactly one of a command or a pid")
+        raise UsageError("pass exactly one of a command or a pid")
     log_path = Path(log_path) if log_path else default_log()
     _log(log_path, f"=== useml hub watch — limit={max_connections} sustained={sustained} "
                    f"interval={interval}s kill={'on' if kill else 'off'} ===")

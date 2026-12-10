@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "useml"
-version = "2.9.6"
+version = "3.0.0.dev0"
 description = "One root for every ML cache, one gate for every download, data processed once."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -42,7 +42,7 @@ gdrive = ["gdown>=4.6"]
 watch = ["psutil>=5.9"]
 monitor = ["huggingface_hub>=0.20", "fastapi>=0.110", "uvicorn>=0.29"]
 all = ["huggingface_hub>=0.20", "gdown>=4.6", "psutil>=5.9", "fastapi>=0.110", "uvicorn>=0.29"]
-test = ["pytest>=7"]
+test = ["pytest>=7", "pillow>=9", "matplotlib>=3.5", "fastapi>=0.110", "httpx>=0.24", "huggingface_hub>=0.20"]
 
 [project.scripts]
 useml = "useml.cli:main"

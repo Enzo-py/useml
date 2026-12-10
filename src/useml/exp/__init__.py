@@ -10,6 +10,9 @@
     exp.open("vision/baseline").results()          # the numbers of every step
     exp.ls(); exp.running()
 
+    exp.record("atia/table3", results={"auc": 0.91})  # a run made by hand, in a notebook
+    exp.adopt("experiences/reb-edges-v7")              # a folder of the former system
+
 A step is an importable function; its arguments are plain values, outputs of earlier
 steps, objects from `useml.config`, processed datasets from `useml.data` (by name), or
 outputs of other experiences. What it returns is saved by type and loaded back by `get`
@@ -21,9 +24,11 @@ from ._experience import (Builder, Experience, experience, get, ls, open_experie
 from ._blocks import block, example
 from ._bundle import BundleError, bundle, verify
 from ._outputs import register_saver
+from ._record import adopt, import_legacy, import_store, legacy_experiences, record
 from ._refs import RefError, StepRef
 from ._runtime import Checkpointer, Context
 
 __all__ = ["block", "example", "experience", "get", "open", "ls", "running", "root", "Experience", "Builder",
            "StepRef", "RefError", "Context", "Checkpointer", "register_saver",
-           "bundle", "verify", "BundleError"]
+           "bundle", "verify", "BundleError",
+           "record", "adopt", "import_legacy", "import_store", "legacy_experiences"]

@@ -5,6 +5,105 @@ tag (`v2.7.0`) and a release on [PyPI](https://pypi.org/project/useml/#history).
 
 "To do" lists what a version asks of you after `pip install -U "useml[monitor]"`.
 
+## 3.0.0 (in progress) — first step
+
+A live dashboard that costs nothing when nobody looks, and a code base without silent
+failures. Breaking changes are allowed in 3.0; each one is listed here.
+
+Monitor
+- The page is live: a change on a machine (a step, a log line, a point of a curve, the
+  progress bar) shows within a second or two, without reloading. The page asks
+  `/api/watch?since=<rev>`, held until something changes, and gets only the machines
+  that changed.
+- Two paces, chosen by the dashboard. Someone watching: each agent checks its
+  experiences every `live_interval` s (1.5) and sends what changed. Nobody watching: one
+  exchange a minute, a sign of life. Opening a page switches every agent at once.
+- One connection per machine: the agent keeps ONE outgoing HTTPS connection open
+  (keep-alive, through `HTTPS_PROXY` if set) and repeats one request, `POST /agent/sync`.
+  No port, no second thread. A network that cuts long requests is detected: the agent
+  asks for shorter holds.
+- Differential pushes: a patch of what changed since the dashboard's copy (a new log
+  line, the new points of a curve), not the whole snapshot. The whole snapshot only when
+  the dashboard lost its copy (a restart).
+- The page's source is split: `index.html`, `static/monitor.css` and ten scripts by
+  subject. The dashboard still sends it as one document.
+- Breaking: `[monitor] min_interval` is gone; `live_interval` (seconds, 0.5 to 10)
+  replaces it. The auto-refresh menu (5 s … 1 min) becomes live / paused.
+- Agents of useml 2 keep working with a 3.0 dashboard (`/agent/wait`, `/agent/push`).
+
+Daemon (`useml daemon`, see `useml docs daemon`)
+- One useml per machine, in the background: one process, one thread, no port. It runs
+  the monitor agent for EVERY project of the machine, wherever an experience was
+  launched from (before: the projects under the folder the agent was started in).
+- Projects register themselves the first time one of their experiences runs
+  (`[daemon] auto_add = false` to turn off), or by hand: `useml daemon add | remove | ls`.
+- `useml daemon start | stop | restart | status | logs`; `status` says whether a page
+  is watching (live) or not (idle), the last push and the projects.
+- `useml daemon install`: started with the machine by systemd (user service) or launchd.
+  When the service manager refuses (no systemd user session over ssh), `install` says why
+  and leaves nothing half-installed.
+- Its duties, each at its own pace: every minute, a run whose processes are all gone (a
+  reboot, a killed supervisor) is marked `died` and announced with `[exp] notify`, once;
+  every hour, the store beyond `[store] max_size` is collected down to it (pinned entries
+  and precious spaces kept). `useml daemon status` shows what each did last;
+  `[daemon] watch_runs = false` / `store_gc = false` turn them off.
+- Breaking: with `[store] max_size` set and the daemon running, the store is now collected
+  automatically (before: only by `useml store gc`).
+- Breaking: `useml monitor start | stop | status` are now the daemon's; its log is
+  `<home>/logs/daemon.log` (was monitor.log), its pid `<home>/daemon/useml.pid`, its tmux
+  session `useml` (was `useml-monitor`).
+
+Errors and logs
+- Every error useml raises on purpose is a `useml.UsemlError` (`useml.errors`): `UsageError`,
+  `NotFoundError`, `ExperienceError`, `DataError`, `DownloadError`, `StoreError`,
+  `MonitorError`, `ConfigError`, `DatasetError`… Each keeps its former built-in type, so
+  `except ValueError` / `KeyError` / `RuntimeError` still catch it.
+- The `useml` command prints such an error as one line (exit code 2) instead of a
+  traceback; `USEML_DEBUG=1` shows the traceback, and the debug lines of the library.
+- No silent failure: a file useml wrote that exists but cannot be read (state.json,
+  done.json, checkpoints/index.json, blocks.json…) gives a warning that names it and says
+  what useml does instead. Every `except Exception` that swallowed an error now logs it.
+- The library speaks through `logging` (logger `useml`), no longer through `print`
+  (the CLI's own output, run logs and progress lines stay as they are).
+- A half-written last line of `metrics.jsonl` no longer drops the whole curve.
+
+Runs made elsewhere (the migration of an existing project)
+- `exp.record(name, results=, factors=, figures=, step=)`: a run made by hand in a
+  notebook or a script, kept like any run. The notebook's code (or the script) is
+  fingerprinted and the git state recorded.
+- `exp.adopt(folder, outputs=, config=, loader=)`: a folder of the former system read
+  as a useml experience (`legacy/<name>`), without changing or copying it. `exp.get`
+  loads its files by suffix, with your loader, or into the model a config builds.
+- `useml exp import` (`exp.import_legacy()`): every former experience adopted at once,
+  dated and with its commit when it says them; `--store SPACE` (`exp.import_store`)
+  brings the JSON cells of a store space as one run.
+- A run's record says where it came from: `origin` (recorded, adopted, imported),
+  `imported` (date, commit) and `source` (the notebook). The dashboard shows them.
+
+Configs
+- `{exp: "experience/step"}` in a config: the output of an experience (a trained
+  encoder, an adopted checkpoint).
+- `calls:` in a config: methods called once the object is built
+  (`use_edge_model: {exp: …}`).
+- `config.catalogue()` / `useml config catalogue`: every config, run or not, with its
+  constructors, what it reads and who reads it. The dashboard's Modeling page lists it.
+- `meta:` accepts the fields of a model card: `description`, `role`, `paper`, `url`,
+  `license`.
+- Breaking: `calls` and `exp` are reserved words in a config (a constructor parameter of
+  that name must be renamed, or passed through a nested node).
+
+Code
+- `cli.py`, `info.py`, `projects.py` and `exp/_blocks.py` are packages of small modules;
+  their public names are unchanged.
+- Tests pass on any machine (pytest's /tmp, running as root, short host names); the
+  `test` extra installs what the suite imports. CI on GitHub Actions: Python 3.10 to 3.12,
+  Linux and macOS, plus a job with PyTorch.
+
+To do (when released): `useml monitor deploy` (the dashboard), then on each machine
+stop the old agent (`tmux kill-session -t useml-monitor`, or kill the pid in
+`<home>/monitor/agent.pid`) and `useml daemon start` (or `useml daemon install`); replace `min_interval` by
+`live_interval` in `[monitor]` if you set it.
+
 ## 2.9.6 — 2026-12-04
 
 When a running experience should end.

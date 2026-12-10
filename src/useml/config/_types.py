@@ -14,11 +14,7 @@ from __future__ import annotations
 import difflib
 import importlib
 import inspect
-
-
-class ConfigError(ValueError):
-    """A config that cannot be read or built. Always carries the file and the place in
-    the tree: an error without its address forces reading the whole file again."""
+from ..errors import ConfigError  # noqa: F401 - raised here, defined there
 
 
 class Namespace:

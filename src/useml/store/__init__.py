@@ -9,7 +9,8 @@
 
 WHERE: `[store] root` in the machine config, else `<home>/store` (`useml.paths.home()`).
 BUDGET: `[store] max_size = "450GB"`; `useml store gc` evicts down to it, cheapest to
-recompute first. Nothing is evicted automatically.
+recompute first. The useml daemon does it every hour when the store exceeds its budget
+(`[daemon] store_gc = false` to leave it to you); nothing else evicts.
 """
 from __future__ import annotations
 

@@ -28,19 +28,18 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import shutil
 import subprocess
-import sys
 import tarfile
 import time
 from pathlib import Path
 
 from .. import _progress
+from .._log import logger
+from ..errors import BundleError  # noqa: F401 - raised here, defined there
+from ..errors import UsageError
 
-
-class BundleError(RuntimeError):
-    pass
+log = logger("exp.bundle")
 
 
 def _walk_recipes(value, kind: str):
@@ -180,7 +179,7 @@ def bundle(name: str, destination=None, *, data: str = "auto", max_data="2GB",
         raise BundleError(f"{name}: steps not done {unfinished}; finish the run, or pass "
                           f"partial=True to bundle what exists")
     if data not in ("auto", "rows", "none"):
-        raise ValueError("data must be 'auto', 'rows' or 'none'")
+        raise UsageError("data must be 'auto', 'rows' or 'none'")
     destination = Path(destination or Path.cwd() / "bundles" /
                        f"{name.replace('/', '__')}-{time.strftime('%Y%m%d-%H%M%S')}")
     if destination.exists() and any(destination.iterdir()):
@@ -210,8 +209,8 @@ def bundle(name: str, destination=None, *, data: str = "auto", max_data="2GB",
         library = None
         try:
             library = config.library()
-        except Exception:                                    # noqa: BLE001
-            pass
+        except Exception as error:                                    # noqa: BLE001
+            log.debug("bundle: %s: %s", type(error).__name__, error)
         if library is not None and any(_walk_recipes(spec["steps"], "$config")):
             project = Path(snapshot_info["root"])
             try:

@@ -23,6 +23,10 @@ import re
 import shutil
 import sys
 from pathlib import Path
+from .errors import SettingsError  # noqa: F401 - raised here, defined there
+from ._log import logger
+
+log = logger("settings")
 
 SCHEMA = {
     "root": ("path", "the cache root of this machine"),
@@ -35,6 +39,9 @@ SCHEMA = {
     "datasets.root": ("path", "the datasets folder"),
     "exp.root": ("path", "experiences folder when the project sets none"),
     "exp.notify": ("string", "command run when an experience ends or crashes"),
+    "daemon.auto_add": ("bool", "register a project when one of its experiences runs (default true)"),
+    "daemon.watch_runs": ("bool", "the daemon marks and announces runs that died without a word (default true)"),
+    "daemon.store_gc": ("bool", "the daemon collects the store down to store.max_size (default true)"),
     "monitor.space": ("string", "the private Space of the dashboard (owner/name)"),
     "monitor.url": ("string", "the dashboard URL, if not a Space"),
     "monitor.machine": ("string", "this machine's identifier on the dashboard"),
@@ -45,13 +52,9 @@ SCHEMA = {
     "monitor.roots": ("list", "experiences folders reported"),
     "monitor.log_lines": ("int", "log lines sent"),
     "monitor.redact": ("list", "more strings masked"),
-    "monitor.heartbeat": ("number", "seconds between unrequested snapshots"),
-    "monitor.min_interval": ("number", "minimum seconds between pushes on change"),
+    "monitor.heartbeat": ("number", "nobody watching: seconds between two signs of life (60)"),
+    "monitor.live_interval": ("number", "a page open: seconds for a change to reach it (1.5)"),
 }
-
-
-class SettingsError(ValueError):
-    pass
 
 
 def _toml_loads(text: str) -> dict:
@@ -309,7 +312,8 @@ def effective(key: str):
         if key == "exp.root":
             from .exp import root
             return root()
-    except Exception:                                        # noqa: BLE001
+    except Exception as error:                                        # noqa: BLE001
+        log.debug("effective: %s: %s", type(error).__name__, error)
         return None
     return None
 

@@ -29,7 +29,6 @@ import json
 import os
 import re
 import signal
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -38,7 +37,8 @@ from .. import _progress
 from . import _outputs
 from ._refs import (RefError, StepRef, code_hash, freeze, importable, recipe, set_origin,
                     steps_read)
-from ._runtime import DIED, DONE, NEW, RUNNING, is_done, read_state, write_state
+from ._runtime import DONE, NEW, RUNNING, read_state, write_state
+from ..errors import ExperienceError, NotFoundError, UsageError
 
 #: Written in every declaration: experiences of other systems sharing the folder (an
 #: `experience.json` without it) are left alone.
@@ -68,7 +68,7 @@ def root() -> Path:
 
 def _check_name(name: str) -> str:
     if not _NAME.match(name):
-        raise ValueError(f"experience name {name!r}: parts of letters, digits, _ . @ + -, "
+        raise UsageError(f"experience name {name!r}: parts of letters, digits, _ . @ + -, "
                          f"separated by '/'")
     return name
 
@@ -124,15 +124,15 @@ class Experience:
         """The output of `step`, loaded from disk (lazily: nothing is read before)."""
         names = [entry["name"] for entry in (self.spec or {}).get("steps", [])]
         if step not in names:
-            raise KeyError(f"{self.name}: no step {step!r}; steps: {', '.join(names) or 'none'}")
+            raise NotFoundError(f"{self.name}: no step {step!r}; steps: {', '.join(names) or 'none'}")
         declared = next(s for s in self.spec["steps"] if s["name"] == step)
         done_path = self.folder / "steps" / step / "done.json"
         if not done_path.exists():
-            raise RuntimeError(f"{self.name}/{step} has not run yet (status: {self.status}); "
+            raise ExperienceError(f"{self.name}/{step} has not run yet (status: {self.status}); "
                                f"exp.follow() waits for it")
         done = json.loads(done_path.read_text())
         if done.get("fingerprint") != declared["fingerprint"]:
-            raise RuntimeError(f"{self.name}/{step}: the output on disk comes from an older "
+            raise ExperienceError(f"{self.name}/{step}: the output on disk comes from an older "
                                f"declaration of this step; run the experience again")
         with _progress.step(f"loading {self.name}/{step}"):
             value = _outputs.load(self.folder / "steps" / step, done["output"])
@@ -164,13 +164,13 @@ class Experience:
         from ._runtime import set_aside
 
         if self.spec is None:
-            raise RuntimeError(f"{self.name}: nothing declared yet")
+            raise ExperienceError(f"{self.name}: nothing declared yet")
         if self.status == RUNNING:
-            raise RuntimeError(f"{self.name} is running; stop it first")
+            raise ExperienceError(f"{self.name} is running; stop it first")
         steps = self.spec["steps"]
         names = [s["name"] for s in steps]
         if step is not None and step not in names:
-            raise ValueError(f"{self.name} has no step {step!r}; its steps: {', '.join(names)}")
+            raise UsageError(f"{self.name} has no step {step!r}; its steps: {', '.join(names)}")
         redo = set(names) if step is None else {step}
         for entry in steps:                           # and what reads them, in order
             if set(entry.get("reads") or []) & redo:
@@ -184,7 +184,7 @@ class Experience:
     def run(self, *, detach: bool = True, follow: bool = True, gpu=None) -> "Experience":
         """Run the steps not done yet. Detached by default (survives the notebook)."""
         if self.spec is None:
-            raise RuntimeError(f"{self.name}: nothing declared yet")
+            raise ExperienceError(f"{self.name}: nothing declared yet")
         status = self.status
         if status == RUNNING:
             _progress.note(f"{self.name} is already running; following it")
@@ -198,6 +198,9 @@ class Experience:
         done = [entry["name"] for entry in self.steps() if entry["done"]]
         _progress.note(f"{self.name}: {len(todo)} step(s) to run {todo}"
                        + (f", {len(done)} already done" if done else ""))
+        from ..daemon._registry import auto_add
+
+        auto_add(self.folder)                  # the daemon of this machine looks after it
         env = dict(os.environ)
         if gpu is not None:
             env["CUDA_VISIBLE_DEVICES"] = ",".join(str(g) for g in gpu) \
@@ -250,7 +253,7 @@ class Experience:
 
         pid = read_state(self.folder).get("runtime_pid")
         if self.status != RUNNING or not pid:
-            raise RuntimeError(f"{self.name} is not running")
+            raise ExperienceError(f"{self.name} is not running")
         log_path = self.folder / "run.log"
         position = log_path.stat().st_size
         os.kill(int(pid), signals.SIGUSR1)
@@ -263,7 +266,7 @@ class Experience:
         """Open the run's tmux terminal (from a shell: `useml exp attach <name>`)."""
         session = read_state(self.folder).get("session")
         if not session:
-            raise RuntimeError(f"{self.name} does not run in tmux; `useml exp follow "
+            raise ExperienceError(f"{self.name} does not run in tmux; `useml exp follow "
                                f"{self.name}` shows its log")
         if not sys.stdin.isatty():
             print(f"in a terminal: tmux attach -t {session}")
@@ -393,7 +396,7 @@ class Builder:
         the step's code (or what it imports) changed in a way that matters: the step and
         the steps that read it run again, once."""
         if not self._open:
-            raise RuntimeError("e.step(…) is only valid inside the `with` block")
+            raise ExperienceError("e.step(…) is only valid inside the `with` block")
         protocol = None
         from ..projects import Protocol
 
@@ -473,7 +476,7 @@ class Builder:
         previous = self.experience.spec
         if self.experience.status == RUNNING and previous and \
                 previous["fingerprint"] != spec["fingerprint"]:
-            raise RuntimeError(f"{self.name!r} is running with ANOTHER declaration; "
+            raise ExperienceError(f"{self.name!r} is running with ANOTHER declaration; "
                                f"exp.open({self.name!r}).stop() it first")
         folder.mkdir(parents=True, exist_ok=True)
         temporary = folder / ".experience.json.tmp"
@@ -523,7 +526,7 @@ def experience(name: str, **options) -> Builder:
 def open_experience(name: str) -> Experience:
     folder = root() / _check_name(name)
     if (folder / "experience.json").exists() and not _is_ours(folder / "experience.json"):
-        raise KeyError(f"{name!r} is an experience of another system (no useml format "
+        raise NotFoundError(f"{name!r} is an experience of another system (no useml format "
                        f"marker): useml does not read it")
     if not (folder / "experience.json").exists():
         known = [entry.name for entry in ls()]
@@ -531,7 +534,7 @@ def open_experience(name: str) -> Experience:
 
         close = difflib.get_close_matches(name, known, n=3, cutoff=0.5)
         hint = f" Did you mean {', '.join(close)}?" if close else ""
-        raise KeyError(f"no experience {name!r} under {root()}.{hint}")
+        raise NotFoundError(f"no experience {name!r} under {root()}.{hint}")
     return Experience(folder, name)
 
 
@@ -541,7 +544,7 @@ def get(path: str, step: str | None = None):
     if step is None:
         path, _, step = path.rpartition("/")
         if not path:
-            raise ValueError("expected 'experience/step' (or pass step=)")
+            raise UsageError("expected 'experience/step' (or pass step=)")
     return open_experience(path).get(step)
 
 
