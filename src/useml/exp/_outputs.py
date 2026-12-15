@@ -124,7 +124,7 @@ def load(folder: Path, meta: dict):
     if kind == "adopted":                       # a file of another system (exp.adopt)
         from ._record import load_adopted
 
-        return load_adopted(meta)
+        return load_adopted(meta, folder)
     if kind == "config_module":
         import torch
 

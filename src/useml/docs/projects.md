@@ -557,6 +557,49 @@ draws the flow, the settings and which version each run used. As text:
 `useml info project <p> -m <method>` (the flow, under each step) and
 `useml info code <project> <block>` (the source, `--against <hash>` for a diff).
 
+## Paper tables: every number back to its run
+
+Tag the runs of a table of the paper with its name, on the experience or the record:
+
+```python
+exp.experience("eval/siglip", tags={"paper": "tab3", "label": "SigLIP-512", "cite": "zhai2023sigmoid"})
+exp.record("atia/clip", results={...}, tags={"paper": ["tab3", "fig2"], "label": "CLIP"})
+```
+
+```bash
+useml project paper                       # the tables and their runs
+useml project paper tab3                  # one row per run, its results, and which run it is
+useml project paper tab3 --latex          # booktabs: best in bold, second underlined
+useml project paper tab3 --results eval.auc,eval.f1 --markdown
+useml project paper tab3 --latex --anonymous   # double blind
+```
+
+`label` names the row (else the experience's name), `cite` adds `\cite{…}`. The columns
+are the results at least half the rows have (no counts; a curve's best rather than its
+last). The newest run of each experience is the row. The dashboard's project page shows
+the same tables (a row opens its run) with the same LaTeX and Markdown exports.
+
+**Anonymous** (`--anonymous`, or the dashboard's checkbox): no `\cite`, no experience or
+method names; the rows of the project's own methods (the focus, or a method whose status
+says ours, active, idea) are "Ours", "Ours (2)"…, the others keep their `label` or become
+"Baseline A"…; `anonymous_label` sets a row's name for this mode. `useml project export
+--anonymous` does the same for the whole project: methods renamed ours / baseline-a…, no
+names, notes, code, machines or cites, and only the factors that are numbers.
+
+## Several projects in one repository
+
+A sub-folder with its own `useml.toml` (and a `[project]`) is a project of its own: its
+runs, methods and dashboard page are apart. What it does not declare it takes from the
+folders above it (the configs of the repository, say):
+
+```
+repo/useml.toml              [project] name = "metric"   [config] …   [exp] …
+repo/generation/useml.toml   [project] name = "generation"   [exp] root = "runs"
+```
+
+Work in `generation/` (or run its notebooks from there) and you are in the generation
+project. `useml project ls` lists the projects of the repository.
+
 ## Start from what exists
 
 ```bash

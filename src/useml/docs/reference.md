@@ -115,7 +115,9 @@ printed lines ([exp.md](exp.md)).
 | `useml data ls` / `tables` / `info <name>` / `jobs` / `follow <job>` / `rm <name> [--table]` | processed datasets |
 | `useml datasets ls` / `info <name> [--split S]` / `prepare <name> [--force]` / `check <name>` | datasets and their drivers |
 | `useml monitor snapshot [--light]` / `serve [--port N]` / `deploy [--space ID] [--no-history]` / `start` / `stop` / `status` | the private dashboard and its agent |
-| `useml project show` / `runs` / `export [--format md\|json]` | this repository's project: methods, datasets, runs |
+| `useml project show` / `runs` / `export [--format md\|json] [--anonymous]` | this project: methods, datasets, runs (`--anonymous`: no names, for a double-blind submission) |
+| `useml project ls` | the projects of this repository (one per `useml.toml`) |
+| `useml project paper [TABLE] [--latex\|--markdown\|--json] [--anonymous] [--results K,…]` | the runs tagged `paper=TABLE`, and the table written back |
 | `useml info code <project> <block> [--against HASH]` | a block declared with `@useml.block`: its versions across runs, its source, a diff |
 | `useml info protocol <project> <protocol>` | a protocol's table: every model at its best run, evaluated alike |
 | `useml info [project <name> [-m M] \| run <ref> [--code] \| exp <machine>:<name> \| machine <m>] [--local] [--json]` | runs, projects, machines in few words; read only ([info.md](info.md)) |

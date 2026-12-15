@@ -202,6 +202,7 @@ function renderProject(root) {
         last ? el("div", {class: "tiny faint"}, `last run ${ago(Date.now() / 1000 - last)}`) : el("div", {class: "tiny faint"}, "no run kept yet"));
     }))));
   out.splice(out.length - 1, 0, pipelineSection(project, runs));    // before the methods
+  out.push(paperSection(project, runs));
   out.push(latestRunsSection(project, runs));
   root.replaceChildren(...out.filter(Boolean));
 }

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import sys
+from pathlib import Path
 
 from ._caches import human
 
@@ -289,12 +290,70 @@ def _project(args) -> int:
         except (projects.ProjectError, SettingsError) as error:
             print(f"useml project: {error}", file=sys.stderr)
             return 2
+    if args.project_command == "ls":
+        from .._project import projects_under
+        from ..projects._declaration import declared as declared_at
+
+        import subprocess
+
+        from .._project import outermost
+
+        top = outermost() or Path.cwd()
+        try:
+            found = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=top,
+                                   capture_output=True, text=True, timeout=10).stdout.strip()
+            top = Path(found) if found else top
+        except (OSError, subprocess.SubprocessError):
+            pass
+        here = projects.declared()
+        for folder in projects_under(top):
+            entry = declared_at(folder)
+            if entry is None or Path(entry["folder"]) != folder:
+                continue
+            mark = "▶" if here and here["name"] == entry["name"] else " "
+            print(f"{mark} {entry['name']:<24} {folder}")
+        return 0
     project = projects.declared()
     if project is None:
         print("no [project] here: add one to useml.toml (`useml docs projects`)", file=sys.stderr)
         return 2
     records = projects.runs()
+    if args.project_command == "paper":
+        from ..projects import _paper
+
+        if not args.table:
+            found = _paper.tables(records)
+            if not found:
+                print('no run tagged for a paper table: tags={"paper": "tab3"} on an '
+                      'experience or exp.record')
+            for name, rows in sorted(found.items()):
+                print(f"{name:<12} {len(rows)} runs: {', '.join(r['experience'] for r in rows)}")
+            return 0
+        wanted = [k.strip() for k in args.results.split(",")] if args.results else None
+        data = _paper.table(records, args.table, project=project, results=wanted,
+                            anonymous=args.anonymous)
+        if not data["rows"]:
+            print(f"no run tagged paper={args.table!r}", file=sys.stderr)
+            return 2
+        if args.json:
+            print(json.dumps(data, indent=1))
+        elif args.latex:
+            print(_paper.to_latex(data), end="")
+        elif args.markdown:
+            print(_paper.to_markdown(data), end="")
+        else:
+            for row in data["rows"]:
+                where = "" if args.anonymous else f"  ← {row['experience']} (run {row['run']})"
+                values = ", ".join(f"{k}={_paper._number(v)}" for k, v in row["values"].items()
+                                   if v is not None)
+                print(f"{row['label']:<24} {values}{where}")
+        return 0
     if args.project_command == "export":
+        if args.anonymous:
+            from ..projects import _paper
+
+            records = _paper.anonymize_records(records, project)
+            project = _paper.anonymous_project(project, records)
         if args.format == "json":
             print(json.dumps({"project": projects.summary(project, records), "runs": records},
                              indent=1, default=lambda v: sorted(v) if isinstance(v, set) else str(v)))

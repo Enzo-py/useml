@@ -149,7 +149,7 @@ def estimate_end(state: dict, steps: list[dict], now: float | None = None) -> di
 
     The current step: from the speed of its progress bar since it started counting
     (`done - done0` in `now - t0`), else from the time the same step took before minus the
-    time it has run. The steps after it: the time each took before (its last `done.json`,
+    time it has run (when it has not run longer already). The steps after it: the time each took before (its last `done.json`,
     even from an older declaration). `sure` is False when a step after it never ran: the
     end is then later than `at`. None when the current step gives no clue."""
     now = time.time() if now is None else now
@@ -167,8 +167,11 @@ def estimate_end(state: dict, steps: list[dict], now: float | None = None) -> di
         t0, done0 = since
         if total and done > done0 and now - t0 >= MIN_SECONDS:
             left = (total - done) * (now - t0) / (done - done0)
-    if left is None and before and started:
-        left = max(0.0, before - (now - started))
+    if left is None and before and started and now - started < before:
+        # The time it took last run, minus the time it has run. A step that already ran
+        # longer than that says nothing about its end: no estimate rather than "any moment"
+        # (its bar may say 53 % — a bar that started again, a slower declaration…).
+        left = before - (now - started)
     if left is None:
         return None
     step_at = now + left

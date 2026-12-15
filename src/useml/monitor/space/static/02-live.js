@@ -50,6 +50,8 @@ function timeLeft(experience, status) {
   const sameDay = at.toDateString() === new Date().toDateString();
   const clock = at.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
   const when = sameDay ? clock : `${at.toLocaleDateString([], {weekday: "short"})} ${clock}`;
+  const bar = experience.progress, fraction = Array.isArray(bar) && bar[1] ? bar[0] / bar[1] : null;
+  if (left < 60 && fraction !== null && fraction < 0.9) return null;      // the bar disagrees: say nothing
   if (left < 60) return {short: "ending", long: "should end any moment", title: `estimated end ${when}`};
   const span = left < 5400 ? `${Math.round(left / 60)} min` : left < 172800 ? `${(left / 3600).toFixed(1)} h` : `${(left / 86400).toFixed(1)} d`;
   const more = ends.sure === false ? "≥ " : "~";

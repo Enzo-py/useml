@@ -1,0 +1,37 @@
+# The documentation site: the same files `useml docs` prints (src/useml/docs), published
+# to GitHub Pages by .github/workflows/docs.yml.
+site_name: useml
+site_description: One toolkit for machine-learning projects on big machines.
+repo_url: https://github.com/Enzo-py/useml
+docs_dir: src/useml/docs
+exclude_docs: |
+  SKILL.md
+theme:
+  name: material
+  features: [navigation.sections, content.code.copy, search.suggest]
+markdown_extensions:
+  - tables
+  - admonition
+  - pymdownx.superfences
+  - toc:
+      permalink: true
+nav:
+  - Home: index.md
+  - Start:
+      - Quickstart: quickstart.md
+      - Adopt useml in a project: adopt.md
+      - Troubleshooting: troubleshooting.md
+  - Guides:
+      - Paths and downloads: paths-and-hub.md
+      - Datasets: datasets.md
+      - Store: store.md
+      - Data: data.md
+      - Configs: config.md
+      - Experiences: exp.md
+      - Projects: projects.md
+      - Monitor: monitor.md
+      - Daemon: daemon.md
+      - Info and MCP: info.md
+  - Reference:
+      - Reference: reference.md
+      - FAQ: faq.md

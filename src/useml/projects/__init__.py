@@ -57,8 +57,9 @@ from ._propose import (  # noqa: F401 - the package's names, as before the split
     propose, proposal_text, init)
 from ._export import (  # noqa: F401 - the package's names, as before the split
     summary, to_markdown)
+from . import _paper as paper  # noqa: F401 - paper tables: projects.paper.table(...)
 
 __all__ = ["Protocol", "protocol", "set_protocol", "remove_protocol", "PHASES", "PHASE_KEYS", "phase_of", "set_phase", "is_plumbing", "main_result", "project_file", "set_field", "add_method", "set_method", "remove_method",
            "set_datasets", "propose", "proposal_text", "init", "ProjectError",
            "declared", "method_of", "factors", "results", "curves", "record", "runs",
-           "run_id", "summary", "to_markdown", "ENDED", "LOWER_IS_BETTER"]
+           "run_id", "summary", "to_markdown", "ENDED", "LOWER_IS_BETTER", "paper"]

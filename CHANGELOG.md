@@ -92,7 +92,27 @@ Configs
 - Breaking: `calls` and `exp` are reserved words in a config (a constructor parameter of
   that name must be renamed, or passed through a nested node).
 
+Paper and projects
+- Paper tables: runs tagged `paper="tab3"` (with `label`, `cite`) make a table of the
+  paper; `useml project paper [tab3] [--latex|--markdown]` lists them and writes the table
+  (best in bold, second underlined); the dashboard's project page shows them, a row
+  opening its run.
+- Anonymous exports: `--anonymous` (and a checkbox on the dashboard) drops cites and
+  internal names (our methods become "Ours"); `useml project export --anonymous` too.
+- Several projects in one repository: a sub-folder with its own `useml.toml` is a
+  project, and takes what it does not declare from the folders above (configs…).
+  `useml project ls` lists them.
+
+Fixes
+- The time left no longer says "should end any moment" when a step has already run longer
+  than last time (its bar at 53 %): no estimate then.
+- `exp.bundle` of an adopted experience copies the files it points to into the bundle.
+- The latest runs of a project show each run's own main result when it lacks the
+  method's (a run recorded by hand).
+
 Code
+- Documentation site: `mkdocs.yml` and a GitHub Pages workflow (`.github/workflows/docs.yml`)
+  built from the same files as `useml docs`. `uv.lock` is committed.
 - `cli.py`, `info.py`, `projects.py` and `exp/_blocks.py` are packages of small modules;
   their public names are unchanged.
 - Tests pass on any machine (pytest's /tmp, running as root, short host names); the

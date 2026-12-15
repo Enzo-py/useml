@@ -484,7 +484,10 @@ function latestRunsSection(project, runs) {
   const mainOf = (m) => mains[m] ??= ((project.methods || {})[m]?.result || guessMain(runs.filter((r) => !r.live && (r.method || "(unassigned)") === m)));
   return el("section", {}, el("h2", {}, "Latest runs ", el("span", {class: "count"}, "open a method for its ablation map")),
     el("div", {class: "card table-wrap map"}, el("table", {}, el("tbody", {}, kept.map((run) => {
-      const m = run.method || "(unassigned)", main = mainOf(m), value = run.results?.[main];
+      // The method's main result; a run without it (recorded by hand, adopted) shows its own.
+      const m = run.method || "(unassigned)", shared = mainOf(m);
+      const main = typeof run.results?.[shared] === "number" ? shared : guessMain([run]) || shared;
+      const value = run.results?.[main];
       return el("tr", {onclick: () => go(`#/run/${encodeURIComponent(project.name)}/${run.id}`)},
         el("td", {}, el("div", {}, run.experience, run.times > 1 ? el("span", {class: "faint small"}, ` ×${run.times}`) : null),
            el("div", {class: "sub"}, `${m} · ${run.machine || ""}`)),
@@ -944,3 +947,85 @@ function curvesSection(runs) {
   return el("section", {}, el("h2", {}, "Curves ", el("span", {class: "count"}, "the runs side by side")), box);
 }
 
+
+// ── paper tables: the runs tagged paper="tab3" (useml.projects._paper) ────────────────
+function paperTags(run) {
+  const value = (run.tags || {}).paper;
+  if (value === undefined || value === null) return [];
+  return (Array.isArray(value) ? value : String(value).split(",")).map((t) => String(t).trim()).filter(Boolean);
+}
+function paperTables(runs) {
+  const out = {};
+  for (const run of [...runs].filter((r) => !r.live).sort((a, b) => (b.ended || 0) - (a.ended || 0)))
+    for (const tag of paperTags(run)) {
+      out[tag] ||= [];
+      if (!out[tag].some((r) => r.experience === run.experience)) out[tag].push(run);
+    }
+  return out;
+}
+const OURS_STATUS = /ours|active|idea|proposed|main/i;
+function paperRows(project, rows, anonymous) {
+  // The same rules as `useml project paper`: columns most rows have, best in bold.
+  const leaf = (k) => (k.endsWith(".last") || k.endsWith(".best") ? k.slice(0, -5) : k).split(".").pop();
+  const seen = [];
+  for (const r of rows) for (const k of Object.keys(r.results || {})) if (!seen.includes(k)) seen.push(k);
+  const cols = seen.filter((k) => rows.filter((r) => k in (r.results || {})).length * 2 >= rows.length && !COUNT.test(leaf(k))
+    && !(k.endsWith(".last") && seen.includes(k.slice(0, -5) + ".best"))).slice(0, 12);
+  const ours = (r) => r.method && (r.method === project.focus || OURS_STATUS.test(((project.methods || {})[r.method] || {}).status || ""));
+  let nOurs = 0, nBase = 0;
+  const labelled = rows.map((r) => {
+    const tags = r.tags || {};
+    let label;
+    if (anonymous && ours(r)) { nOurs++; label = tags.anonymous_label || (nOurs === 1 ? "Ours" : `Ours (${nOurs})`); }
+    else if (anonymous) { if (!(tags.anonymous_label || tags.label)) nBase++; label = tags.anonymous_label || tags.label || `Baseline ${String.fromCharCode(64 + nBase)}`; }
+    else label = tags.label || r.experience;
+    return {run: r, label, cite: anonymous ? null : tags.cite};
+  });
+  const ranks = {};
+  for (const k of cols) ranks[k] = [...new Set(rows.map((r) => r.results?.[k]).filter((v) => typeof v === "number"))]
+    .sort((a, b) => lowerIsBetter(k) ? a - b : b - a).slice(0, 2);
+  return {cols, rows: labelled, ranks};
+}
+function paperText(format, name, table, anonymous) {
+  const short = (k) => k.split(".").slice(-2).join(".");
+  const cell = (k, r) => {
+    const v = r.run.results?.[k];
+    if (typeof v !== "number") return format === "latex" ? "--" : "–";
+    const rank = table.ranks[k].indexOf(v), text = number(v);
+    if (format === "latex") return rank === 0 ? `\\textbf{${text}}` : rank === 1 ? `\\underline{${text}}` : text;
+    return rank === 0 ? `**${text}**` : rank === 1 ? `_${text}_` : text;
+  };
+  if (format === "markdown") {
+    const header = ["Method", ...table.cols.map(short)];
+    return [`| ${header.join(" | ")} |`, `|${header.map(() => "---").join("|")}|`,
+      ...table.rows.map((r) => `| ${[r.label + (r.cite ? ` [${r.cite}]` : ""), ...table.cols.map((k) => cell(k, r))].join(" | ")} |`)].join("\n") + "\n";
+  }
+  const esc = (t) => String(t).replace(/([_%&#$])/g, "\\$1");
+  return [`% useml paper table ${name}${anonymous ? " (anonymous)" : ""}`, `\\begin{tabular}{l${"c".repeat(table.cols.length)}}`, "\\toprule",
+    ["Method", ...table.cols.map((k) => esc(short(k)))].join(" & ") + " \\\\", "\\midrule",
+    ...table.rows.map((r) => [esc(r.label) + (r.cite ? `~\\cite{${r.cite}}` : ""), ...table.cols.map((k) => cell(k, r))].join(" & ") + " \\\\"),
+    "\\bottomrule", "\\end{tabular}"].join("\n") + "\n";
+}
+function paperSection(project, runs) {
+  const tables = paperTables(runs), names = Object.keys(tables).sort();
+  if (!names.length) return null;
+  mapState.paper ||= names[0];
+  const name = names.includes(mapState.paper) ? mapState.paper : names[0];
+  const anonymous = !!mapState.paperAnonymous;
+  const table = paperRows(project, tables[name], anonymous);
+  const copy = (format) => async (event) => {
+    try { await navigator.clipboard.writeText(paperText(format, name, table, anonymous)); event.target.textContent = "copied"; } catch (error) { /* no clipboard */ }
+  };
+  return el("section", {}, el("h2", {}, "Paper tables ", el("span", {class: "count"}, "runs tagged paper=…: every number goes back to its run")),
+    el("div", {class: "toolbar"}, el("div", {class: "chips"}, names.map((n) => el("a", {class: `chip${n === name ? " on" : ""}`, href: "javascript:void 0",
+        onclick: () => { mapState.paper = n; renderProjectsView(); }}, `${n} (${tables[n].length})`))), el("div", {class: "spacer"}),
+      el("label", {class: "small muted"}, el("input", {type: "checkbox", checked: anonymous, onchange: (e) => { mapState.paperAnonymous = e.target.checked; renderProjectsView(); }}), " anonymous")),
+    el("div", {class: "card table-wrap map paper-wrap"}, el("table", {class: "paper"},
+      el("thead", {}, el("tr", {}, el("th", {}, "Method"), table.cols.map((k) => el("th", {title: k}, breakable(shortKey(k)))))),
+      el("tbody", {}, table.rows.map((r) => el("tr", {onclick: () => go(`#/run/${encodeURIComponent(project.name)}/${r.run.id}`), title: anonymous ? "" : r.run.experience},
+        el("td", {}, r.label, r.cite ? el("span", {class: "faint small"}, ` [${r.cite}]`) : null),
+        table.cols.map((k) => { const v = r.run.results?.[k], rank = typeof v === "number" ? table.ranks[k].indexOf(v) : -1;
+          return el("td", {class: "num"}, typeof v === "number" ? (rank === 0 ? el("b", {}, number(v)) : rank === 1 ? el("u", {}, number(v)) : number(v)) : "–"); })))))),
+    el("div", {class: "actions", style: {marginTop: "8px"}}, el("button", {class: "btn small", onclick: copy("latex")}, "Copy LaTeX"),
+      el("button", {class: "btn small", onclick: copy("markdown")}, "Copy Markdown")));
+}

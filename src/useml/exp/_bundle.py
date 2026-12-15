@@ -73,6 +73,38 @@ def _latest_snapshot(folder: Path, steps: list[str]) -> tuple[Path, list[str]]:
     return folder / "code" / distinct[-1], distinct
 
 
+def _done_files(folder: Path, steps: list[dict]):
+    for step in steps:
+        try:
+            yield json.loads((folder / "steps" / step["name"] / "done.json").read_text())
+        except (OSError, ValueError):
+            continue
+
+
+def _copy_adopted(target: Path, manifest: dict) -> None:
+    """The files an adopted step points to (outside the experience) copied INTO the bundle,
+    under `steps/<step>/adopted/`, and its done.json pointed at the copy."""
+    for done_path in sorted(target.glob("steps/*/done.json")):
+        done = json.loads(done_path.read_text())
+        output = done.get("output") or {}
+        if output.get("kind") != "adopted" or not Path(output.get("path", "")).is_absolute():
+            continue
+        source = Path(output["path"])
+        if not source.exists():
+            manifest["warnings"].append(f"adopted output {source} is gone: not in the bundle")
+            continue
+        copy = done_path.parent / "adopted" / source.name
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        if source.is_dir():
+            shutil.copytree(source, copy, ignore=shutil.ignore_patterns(
+                "__pycache__", ".git", "*.stale-*"))
+        else:
+            shutil.copy2(source, copy)
+        output["path"] = copy.relative_to(done_path.parent).as_posix()
+        done["output"] = output
+        done_path.write_text(json.dumps(done, indent=1))
+
+
 def _export_code(snapshot: Path, destination: Path) -> dict:
     """Rebuild the code of `snapshot` under `destination`."""
     info = json.loads((snapshot / "code.json").read_text())
@@ -188,10 +220,22 @@ def bundle(name: str, destination=None, *, data: str = "auto", max_data="2GB",
     spec = experience.spec
     manifest = {"experience": name, "created": time.time(), "useml": __version__,
                 "steps": steps, "warnings": []}
+    foreign = spec.get("origin") in ("adopted", "imported")   # from another system: no code
     try:
         with _progress.step("copying the code as it ran"):
-            snapshot, distinct = _latest_snapshot(experience.folder,
-                                                  [s["name"] for s in steps if s["done"]])
+            try:
+                snapshot, distinct = _latest_snapshot(experience.folder,
+                                                      [s["name"] for s in steps if s["done"]])
+            except BundleError:
+                if not foreign:
+                    raise
+                snapshot, distinct = None, []
+        if snapshot is None:
+            manifest["code"], manifest["pythonpath"], snapshot_info = None, [], {}
+            manifest["warnings"].append(
+                f"{name} was {spec['origin']} from another system: no code snapshot; its "
+                f"outputs are copied as they are")
+        else:
             manifest["code"] = _export_code(snapshot, destination / "code")
             snapshot_info = json.loads((snapshot / "code.json").read_text())
             manifest["pythonpath"] = snapshot_info["pythonpath"]
@@ -211,9 +255,14 @@ def bundle(name: str, destination=None, *, data: str = "auto", max_data="2GB",
             library = config.library()
         except Exception as error:                                    # noqa: BLE001
             log.debug("bundle: %s: %s", type(error).__name__, error)
-        if library is not None and any(_walk_recipes(spec["steps"], "$config")):
-            project = Path(snapshot_info["root"])
+        adopted_configs = any((done.get("output") or {}).get("config")
+                              for done in _done_files(experience.folder, steps))
+        if library is not None and (any(_walk_recipes(spec["steps"], "$config"))
+                                    or adopted_configs):
+            project = Path(snapshot_info["root"]) if snapshot_info.get("root") else None
             try:
+                if project is None:
+                    raise ValueError("no project code in the bundle")
                 inside = library.root.relative_to(project).as_posix()
                 manifest["configs"] = {"path": f"code/{inside}"}
             except ValueError:
@@ -237,6 +286,7 @@ def bundle(name: str, destination=None, *, data: str = "auto", max_data="2GB",
         if not checkpoints:
             ignore.append("checkpoints")
         shutil.copytree(experience.folder, target, ignore=shutil.ignore_patterns(*ignore))
+        _copy_adopted(target, manifest)
         for other in {(o["experience"], o["step"]) for o in _walk_recipes(spec["steps"], "$output")}:
             source = experiences_root() / other[0]
             shutil.copy2(source / "experience.json",
@@ -280,7 +330,8 @@ def bundle(name: str, destination=None, *, data: str = "auto", max_data="2GB",
 
         # environment
         environment = _mkdir(destination / "environment")
-        shutil.copy2(snapshot / "packages.txt", environment / "packages.txt")
+        if snapshot is not None:
+            shutil.copy2(snapshot / "packages.txt", environment / "packages.txt")
         (environment / "platform.json").write_text(json.dumps(
             {key: snapshot_info.get(key) for key in ("python", "platform", "host", "gpus",
                                                       "executable")}, indent=1))
@@ -330,9 +381,9 @@ def _mkdir(path: Path) -> Path:
 
 
 def _readme(manifest: dict) -> str:
-    code = manifest["code"]
+    code = manifest["code"] or {}
     origin = (f"commit {code['commit'][:12]}" + (" + uncommitted changes" if code.get("dirty") else "")
-              if code.get("source") == "git" else code.get("source"))
+              if code.get("source") == "git" else code.get("source") or "another system (adopted)")
     steps = "\n".join(f"- `{step['name']}` — `{step['function']}`"
                       + (f" ({step['seconds']:.0f} s)" if step.get("seconds") else "")
                       for step in manifest["steps"])

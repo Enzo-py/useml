@@ -281,3 +281,25 @@ def test_cli_catalogue_and_import(exps, tmp_path, monkeypatch, capsys):
                  "--output", "w=weights.json"]) == 0
     assert "adopted as kept/old" in capsys.readouterr().out
     assert exp.get("kept/old/w") == {"scale": 3.0}
+
+
+def test_bundle_carries_an_adopted_output(exps, tmp_path):
+    folder = legacy(exps)
+    exp.adopt(folder, outputs={"weights": "weights.json"})
+    out = exp.bundle("legacy/reb-edges-v7", tmp_path / "bundle")
+    manifest = json.loads((out / "manifest.json").read_text())
+    assert manifest["code"] is None and any("adopted" in w for w in manifest["warnings"])
+    copy = out / "experiences/legacy/reb-edges-v7/steps/weights/adopted/weights.json"
+    assert json.loads(copy.read_text()) == {"scale": 3.0}
+    (folder / "weights.json").unlink()                 # the bundle no longer needs it
+    from useml.exp._experience import Experience
+
+    bundled = Experience(out / "experiences/legacy/reb-edges-v7", "legacy/reb-edges-v7")
+    assert bundled.get("weights") == {"scale": 3.0}
+    assert exp.verify(out) == []
+
+
+def test_bundle_of_a_recorded_run(exps, tmp_path):
+    exp.record("nb/e", results={"auc": 0.5})
+    out = exp.bundle("nb/e", tmp_path / "b2")
+    assert (out / "experiences/nb/e/steps/record/output.json").exists()

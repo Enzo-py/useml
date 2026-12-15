@@ -117,9 +117,11 @@ def project_file(start=None) -> tuple[Path, str]:
     the root of the git repository (or the current folder)."""
     import subprocess
 
-    from .._project import settings
+    from .._project import section, settings
 
-    folder, _ = settings(start)
+    folder, _ = section("project", start)      # the project's own file, even from a
+    if folder is None:                          # sub-folder that sets only [exp]
+        folder, _ = settings(start)
     if folder is not None:
         own = folder / "useml.toml"
         return (own, "") if own.is_file() else (folder / "pyproject.toml", "tool.useml.")

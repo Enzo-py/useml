@@ -122,6 +122,18 @@ def build_parser() -> argparse.ArgumentParser:
     project_commands.add_parser("runs", help="every ended run: method, factors, results")
     export_parser = project_commands.add_parser("export", help="datasets, methods, runs")
     export_parser.add_argument("--format", choices=["md", "json"], default="md")
+    export_parser.add_argument("--anonymous", action="store_true",
+                               help="no names of methods, experiences, notes or cites")
+    paper_parser = project_commands.add_parser(
+        "paper", help="the runs behind a table of the paper (tags paper=…), and the table")
+    paper_parser.add_argument("table", nargs="?", help="its name (default: list the tables)")
+    paper_parser.add_argument("--latex", action="store_true")
+    paper_parser.add_argument("--markdown", action="store_true")
+    paper_parser.add_argument("--json", action="store_true")
+    paper_parser.add_argument("--anonymous", action="store_true",
+                              help="double blind: no cites, our methods called Ours")
+    paper_parser.add_argument("--results", help="the result keys to show, comma-separated")
+    project_commands.add_parser("ls", help="the projects of this repository (one per useml.toml)")
     init_project = project_commands.add_parser(
         "init", help="propose a [project] from the experiences that exist; --yes writes it")
     init_project.add_argument("--yes", action="store_true")

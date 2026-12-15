@@ -47,3 +47,11 @@ def test_a_bar_that_starts_again_counts_from_its_new_start(tmp_path):
     assert since[1] == 2 and since[0] >= first[0]
     write_progress(tmp_path, 3, 10, "eval")                     # another bar
     assert json.loads((tmp_path / "state.json").read_text())["step_progress_since"][1] == 3
+
+
+def test_a_step_longer_than_last_time_gives_no_estimate():
+    # 53 % of a bar that started again 5 s ago, and the step already ran longer than its
+    # 600 s of last time: "should end any moment" would be wrong.
+    state = {"step": "train", "step_started": 0.0, "step_progress": [53, 100, "epoch 4"],
+             "step_progress_since": [995.0, 50]}
+    assert estimate_end(state, STEPS, now=1000.0) is None

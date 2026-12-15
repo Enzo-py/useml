@@ -419,9 +419,12 @@ def adopt(folder, *, name: str | None = None, outputs: dict | None = None,
     return Experience(target, name)
 
 
-def load_adopted(meta: dict):
-    """The output an adopted step points to (see `_outputs.load`)."""
+def load_adopted(meta: dict, folder: Path | None = None):
+    """The output an adopted step points to (see `_outputs.load`): an absolute path, or one
+    relative to the step's folder (a bundle carries its copy there)."""
     path = Path(meta["path"])
+    if not path.is_absolute() and folder is not None:
+        path = Path(folder) / path
     if not path.exists():
         raise NotFoundError(f"the adopted output {path} is gone (moved or deleted); "
                             f"exp.adopt it again from where it is now")
