@@ -258,6 +258,9 @@ function readRoute() {
   } else if (parts[0] === "phase" && parts[2]) {
     route = null;
     setView({kind: "phase", name: parts[1], phase: parts[2]});
+  } else if (parts[0] === "model" && parts[2]) {
+    route = null;
+    setView({kind: "model", name: parts[1], model: parts.slice(2).join("/")});
   } else if (parts[0] === "bench" && parts[2]) {
     route = null;
     setView({kind: "bench", name: parts[1], bench: parts.slice(2).join("/")});

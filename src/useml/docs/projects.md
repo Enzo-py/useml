@@ -166,9 +166,17 @@ useml project scores check
 | `{benchmark}`, `{metric}` (required), `{task}` | one part (no `.` nor `/`) | the benchmark, its metric, its task |
 | `{encoder}`, any other name | one part | a setting of the score: `photos [encoder=small, noise=heavy]` |
 | `{name...}` | several parts | the same, across dots |
-| `*`, `{model}`, `{_}` | one part | nothing (dropped) |
+| `{model}` | one part | the row: each model scored by the step is a row of its own |
+| `*`, `{_}` | one part | nothing (dropped) |
 | `{benchmark=overall}` | nothing | a fixed value |
 | `… @ <pattern>` | the run's name | its parts: `report.metrics.{metric} @ baselines/{benchmark}/{task}/{model}` |
+
+**N models × M benchmarks in one step.** A step that evaluates several models returns
+one report (`{"clip": {"coco": {"auc": 0.85}}, "ours": {...}}`); the pattern
+`"evaluate.{model}.{benchmark}.{metric}"` makes each model a row of the tables: the run is
+followed by `<run>~clip`, `<run>~ours`, each with its model's scores only, the method of a
+row being the model when it is a declared method (a baseline), else the run's. No run per
+model is needed.
 
 With patterns, a key that fits none is not a score (no `not_benchmarks` needed). They
 apply to the runs already kept: nothing to run again. `useml project scores check` shows,

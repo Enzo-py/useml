@@ -20,8 +20,21 @@ function renderRun() {
     if (run.error && (run.error.meaning || run.error.message)) out.push(el("div", {class: "card block error-box"}, el("h4", {}, "Why it stopped"),
       run.error.meaning ? el("div", {class: "meaning"}, run.error.meaning) : null, run.error.message ? el("pre", {}, run.error.message) : null));
     const facts = (entries) => { const kv = el("div", {class: "kv small"}); for (const [k, v] of entries) kv.append(el("div", {}, k), el("div", {class: "mono"}, show(v))); return kv; };
+    const runLink = (id, text) => el("a", {href: `#/run/${encodeURIComponent(run.project)}/${encodeURIComponent(id)}`}, text);
+    if (run.of) out.push(el("div", {class: "small muted"}, `The scores of the model ${run.model}, measured by the run `, runLink(run.of, run.experience), " (one step scored several models)."));
+    if ((run.models || []).length) out.push(el("div", {class: "small muted"}, `This run scored ${run.models.length} models, each a row of its own: `,
+      run.models.map((m, i) => [i ? ", " : "", runLink(`${run.id}~${m}`, m)])));
     const table = resultsTable(run.results || {});
     if (table) out.push(table);
+    const cached = (run.steps || []).flatMap((s) => (s.cached || []).map((c) => ({...c, by_step: s.name})));
+    if (cached.length) out.push(block("Read from the store",
+      el("div", {class: "small muted", style: {marginBottom: "8px"}}, "Values these steps did not compute: they were read from the machine's cache. Where each comes from:"),
+      el("div", {class: "table-wrap"}, el("table", {class: "settings"}, el("thead", {}, el("tr", {}, ["step", "space", "computed", "by", "commit"].map((h) => el("th", {}, h)))),
+        el("tbody", {}, cached.map((c) => el("tr", {},
+          el("td", {}, c.by_step), el("td", {class: "mono"}, c.space),
+          el("td", {}, c.created ? new Date(c.created * 1000).toLocaleString() : "?"),
+          el("td", {}, c.by ? `${c.by.experience || "?"} · ${c.by.step || "?"}` : el("span", {class: "faint"}, "outside a step")),
+          el("td", {class: "mono"}, (c.by && c.by.commit) || c.version || "—"))))))));
     if (run.results_dropped) out.push(el("div", {class: "small muted"}, `${run.results_dropped} more numbers in this run's reports were not kept (at most 5 000 per run).`));
     if (Object.keys(run.factors || {}).length) out.push(block("Factors", facts(Object.entries(run.factors))));
     out.push(block("Steps", el("div", {class: "steps"}, (run.steps || []).map((s, i) => el("div", {class: `step${s.done ? " done" : ""}`},

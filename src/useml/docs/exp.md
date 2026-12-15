@@ -116,10 +116,17 @@ What a step returns is saved by type:
 | another torch module | `module.pt` | the module |
 | a numpy array or dict of arrays | `output.npz` | arrays |
 | a matplotlib figure (also inside dicts) | `.png` | the path of the image |
+| a pandas DataFrame (unique index) | `output.json` (`{row: {column: value}}`) | the DataFrame |
 | JSON-able values | `output.json` | the values |
 | anything else | `output.pkl` (with a warning) | the object |
 
 `exp.register_saver(kind, predicate, save, load)` teaches it another type.
+
+**A table drawn as an image keeps its numbers.** A figure that holds a table (`ax.table`)
+is saved with `<name>.table.json` beside its `.png`; `exp.record(figures={"tab3":
+"tab3.svg"})` copies a `tab3.json` written beside the image. Their numbers join the run's
+results (`<step>.<figure>.<row>.<column>`), so a paper table rendered as PNG/SVG can still be
+read, compared and scored.
 
 ## Runs made elsewhere: record, adopt, import
 

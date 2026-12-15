@@ -47,7 +47,10 @@ def with_scores(page: dict | None) -> dict | None:
             compiled.append(compile_score(pattern))
         except ProjectError:
             continue
-    for run in page.get("runs") or []:
+    from ..projects import by_model
+
+    page["runs"] = by_model(page.get("runs") or [], compiled, page["project"].get("methods") or {})
+    for run in page["runs"]:
         found, keys = {}, {}
         for key, number in (run.get("results") or {}).items():
             if isinstance(number, (int, float)) and not isinstance(number, bool):

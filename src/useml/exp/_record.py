@@ -195,8 +195,10 @@ def _log(folder: Path, line: str) -> None:
 
 def _save_figure(value, step_dir: Path, name: str) -> str:
     if hasattr(value, "savefig"):
+        from ._outputs import save_figure
+
         file = f"figure-{name}.png"
-        value.savefig(step_dir / file, bbox_inches="tight", dpi=150)
+        save_figure(value, step_dir / file)
         return file
     path = Path(value).expanduser()
     if not path.is_file():
@@ -204,6 +206,9 @@ def _save_figure(value, step_dir: Path, name: str) -> str:
                          f"file ({value!r})")
     file = f"figure-{name}{path.suffix.lower()}"
     shutil.copy2(path, step_dir / file)
+    numbers = path.with_suffix(".json")              # the numbers its report wrote beside it
+    if numbers.is_file():
+        shutil.copy2(numbers, step_dir / f"figure-{name}.table.json")
     return file
 
 

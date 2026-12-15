@@ -42,7 +42,7 @@ from ..errors import ProjectError  # noqa: F401 - raised here, defined there
 from ._common import (  # noqa: F401 - the package's names, as before the split
     FORMAT, PHASES, PHASE_KEYS, _CHECK_ORDER, CARD_FIELDS, CARD_USES)
 from ._protocols import (  # noqa: F401 - the package's names, as before the split
-    Protocol, protocol, _literal, SCORE_NAMES, IGNORED, compile_score, score_id, match_score, set_scores, set_card, remove_card, set_not_benchmarks, set_protocol, remove_protocol)
+    Protocol, protocol, _literal, SCORE_NAMES, IGNORED, compile_score, score_id, match_score, match_fields, by_model, set_scores, set_card, remove_card, set_not_benchmarks, set_protocol, remove_protocol)
 from ._declaration import (  # noqa: F401 - the package's names, as before the split
     DATA_OUTPUTS, phase_of, PLUMBING_KEY, PLUMBING_VALUE, MEASURE, COUNT, MAX_CURVE_POINTS, MAX_FACTOR_TEXT, MAX_REPORT_BYTES, HIGHER_IS_BETTER, LOWER_IS_BETTER, declared, method_of, NAME, project_file, _check_name, _require)
 from ._results import (  # noqa: F401 - the package's names, as before the split

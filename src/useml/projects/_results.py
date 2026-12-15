@@ -139,6 +139,17 @@ def results(experience, dropped: list | None = None) -> dict:
             _numbers(step["name"], json.loads(path.read_text()), out, 0, dropped)
         except ValueError:
             continue
+    for step in experience.steps():           # the numbers of tables drawn as images
+        if not step["done"]:
+            continue
+        for table in sorted(experience.path(step["name"]).glob("*.table.json")):
+            if table.stat().st_size > MAX_REPORT_BYTES:
+                continue
+            try:
+                _numbers(f"{step['name']}.{table.name[:-len('.table.json')]}",
+                         json.loads(table.read_text()), out, 0, dropped)
+            except ValueError:
+                continue
     return out
 
 

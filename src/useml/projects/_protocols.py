@@ -82,7 +82,8 @@ def compile_score(pattern: str):
     part and keeps nothing; `{name=value}` matches nothing and sets it (`{benchmark=overall}`
     for a score whose key names no benchmark). `{benchmark}` and `{metric}` must appear (in the key or the run's
     name); `{task}` is optional; any other `{name}` is a SETTING of the score
-    (`noise=heavy`); `{model}` and `{_}` are matched and dropped."""
+    (`noise=heavy`); `{_}` is matched and dropped; `{model}` names the model scored: each
+    model becomes a row of its own (`by_model`), N models × M benchmarks in one step."""
     key_text, _, run_text = (part.strip() for part in pattern.partition(" @ "))
 
     fixed: dict = {}
@@ -126,8 +127,9 @@ def score_id(fields: dict) -> tuple[str, str]:
     return bench, fields["metric"]
 
 
-def match_score(compiled: list, key: str, experience: str):
-    """(benchmark id, metric) of a result key by the first pattern it fits; None if none."""
+def match_fields(compiled: list, key: str, experience: str) -> dict | None:
+    """The fields (benchmark, metric, task, model, settings) of a result key by the first
+    pattern it fits; None if none."""
     for key_re, run_re, _text, fixed in compiled:
         found = key_re.match(key)
         if not found:
@@ -138,8 +140,46 @@ def match_score(compiled: list, key: str, experience: str):
             if not named:
                 continue
             fields.update(named.groupdict())
-        return score_id(fields)
+        return fields
     return None
+
+
+def match_score(compiled: list, key: str, experience: str):
+    """(benchmark id, metric) of a result key by the first pattern it fits; None if none."""
+    fields = match_fields(compiled, key, experience)
+    return score_id(fields) if fields else None
+
+
+def by_model(runs: list, compiled: list, methods=()) -> list:
+    """One step that scores N models: a score pattern with `{model}` makes each model a row.
+
+    A run whose scores name models (`eval.{model}.{benchmark}.{metric}`) is followed by one
+    row per model: `id` `<run id>~<model>`, `of` the run's id, `model` and `label` the model,
+    `method` the model when it is a declared method (a baseline scored by the same step),
+    else the run's; `results` only that model's scores. The run keeps its other results.
+    Runs without such scores are returned as they are."""
+    out = []
+    for run in runs:
+        groups: dict = {}
+        for key, number in (run.get("results") or {}).items():
+            if not isinstance(number, (int, float)) or isinstance(number, bool):
+                continue
+            fields = match_fields(compiled, key, run.get("experience", ""))
+            if fields and fields.get("model"):
+                groups.setdefault(fields["model"], {})[key] = number
+        if not groups:
+            out.append(run)
+            continue
+        taken = {key for found in groups.values() for key in found}
+        out.append({**run, "results": {k: v for k, v in run["results"].items() if k not in taken},
+                    "models": sorted(groups)})
+        for model, found in sorted(groups.items()):
+            out.append({**run, "id": f"{run.get('id', '')}~{model}", "of": run.get("id"),
+                        "model": model, "label": model,
+                        "method": model if model in methods else run.get("method"),
+                        "tags": {**(run.get("tags") or {}), "label": model},
+                        "results": found})
+    return out
 
 
 def set_scores(add=(), remove=(), start=None) -> Path:

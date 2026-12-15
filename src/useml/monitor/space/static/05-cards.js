@@ -236,7 +236,7 @@ function catalogueSection(project, runs) {
     el("div", {class: "card table-wrap map"}, el("table", {}, el("tbody", {}, shown.map((m) => {
       const meta = m.meta || {};
       return el("tr", {},
-        el("td", {}, el("div", {class: "mono small"}, m.name), meta.display_name ? el("div", {class: "sub"}, meta.display_name) : null),
+        el("td", {}, el("a", {class: "mono small", href: modelHref(project, m)}, m.name), meta.display_name ? el("div", {class: "sub"}, meta.display_name) : null),
         el("td", {}, m.error ? el("span", {class: "bad small"}, m.error) : el("div", {class: "mono small"}, m.type || ""),
           meta.role ? el("div", {class: "sub"}, meta.role) : null),
         el("td", {class: "small"}, reads(m).map((r) => el("div", {class: "sub mono"}, r))),
@@ -244,6 +244,71 @@ function catalogueSection(project, runs) {
         el("td", {class: "small"}, meta.paper || meta.url ? el("a", {href: meta.url || meta.paper, target: "_blank", rel: "noopener"}, meta.paper ? "paper" : "page") : (meta.note || "")),
         el("td", {class: "num small"}, used[m.name] ? `${used[m.name]} run${used[m.name] > 1 ? "s" : ""}` : el("span", {class: "faint"}, "never run")));
     })))));
+}
+// ── a model's card: what it is (its meta), what it is built from, the runs that used it ──
+function modelHref(project, m) { return `#/model/${encodeURIComponent(project.name)}/${encodeURIComponent(m.name)}`; }
+function roleTag(role) {
+  if (!role) return null;
+  const ours = /^(ours|method|proposed)$/i.test(role);
+  return el("span", {class: `role-tag${ours ? " ours" : ""}`}, role);
+}
+function renderModelCard(root) {
+  const project = projectPage.project, runs = pageRuns().filter((r) => !r.live);
+  const base = `#/projects/${encodeURIComponent(project.name)}`;
+  const models = project.models || [];
+  const found = models.filter((m) => m.name === view.model);
+  const m = found.find((x) => x.kind === "models") || found[0];
+  const head = [crumbs({label: "Projects", href: "#/projects"}, {label: project.name, href: base},
+                       {label: "Modeling", href: `#/phase/${encodeURIComponent(project.name)}/modeling`}, {label: view.model})];
+  if (!m) {
+    root.replaceChildren(...head, el("div", {class: "card onboard"}, el("h3", {}, `No config ${view.model}`),
+      el("div", {class: "muted"}, "The machines of this project do not report it: is it in its configs folder?")));
+    return;
+  }
+  const meta = m.meta || {};
+  const facts = [["kind", m.kind], ["type", m.type], ["config hash", m.hash], ["short name", meta.short_name],
+                 ["license", meta.license], ["tags", Array.isArray(meta.tags) ? meta.tags.join(", ") : meta.tags], ["note", meta.note]]
+    .filter(([, v]) => v !== undefined && v !== null && v !== "");
+  const link = (href, text) => el("a", {href, target: "_blank", rel: "noopener"}, text);
+  const byName = new Map(models.map((x) => [x.name, x]));
+  const refLinks = (names) => names.map((n, i) => [i ? ", " : "", byName.has(n) ? el("a", {class: "mono", href: modelHref(project, byName.get(n))}, n) : el("span", {class: "mono"}, n)]);
+  // Its runs: those whose configs name it, and the rows of a step that scored it ({model}).
+  const used = runs.filter((r) => r.model ? r.model === m.name : ((r.configs || []).some((c) => c.name === m.name) || r.method === m.name));
+  const runName = (r) => r.model ? `${r.experience} · ${r.model}` : r.experience;
+  const scores = {};
+  for (const run of used) for (const [id, v] of Object.entries(columnValues(run))) {
+    const [bench, metric] = id.split("|");
+    const better = scores[id] === undefined || (lowerIsBetter(metric) ? v < scores[id].v : v > scores[id].v);
+    if (better) scores[id] = {bench, metric, v, run};
+  }
+  const best = Object.values(scores).sort((a, b) => a.bench.localeCompare(b.bench) || a.metric.localeCompare(b.metric));
+  const runHref = (r) => `#/run/${encodeURIComponent(project.name)}/${encodeURIComponent(r.id)}`;
+  const out = [...head,
+    el("div", {class: "model-card"},
+      el("div", {class: "model-card-main"},
+        el("div", {class: "page-head"}, el("h1", {}, meta.display_name || m.name), roleTag(meta.role)),
+        meta.display_name ? el("div", {class: "mono small muted"}, m.name) : null,
+        meta.description ? el("p", {class: "model-desc"}, meta.description) : el("p", {class: "model-desc faint"}, "No description: add description: to its config's meta."),
+        el("div", {class: "actions"},
+          meta.paper ? link(meta.paper, "Paper ↗") : null, meta.url ? link(meta.url, "Page ↗") : null),
+        m.error ? el("div", {class: "card block error-box"}, el("div", {class: "meaning"}, "This config does not load"), el("pre", {}, m.error)) : null),
+      el("div", {class: "card block model-facts"}, el("h4", {}, "Card"),
+        el("div", {class: "kv small"}, facts.flatMap(([k, v]) => [el("div", {}, k), el("div", {class: k === "type" || k === "config hash" ? "mono" : ""}, String(v))])),
+        meta.cite ? el("div", {class: "code-block", style: {marginTop: "12px"}}, el("pre", {}, meta.cite),
+          el("button", {class: "btn small", onclick: async (e) => { try { await navigator.clipboard.writeText(meta.cite); e.target.textContent = "copied"; } catch (error) { e.target.textContent = "select it"; } }}, "copy")) : null))];
+  const built = [["reads", m.refs || []], ["experiences it loads", m.experiences || []], ["used by", m.used_by || []], ["methods it calls", m.calls || []]].filter(([, v]) => v.length);
+  if (built.length) out.push(el("section", {}, el("h2", {}, "Built from"),
+    el("div", {class: "card block"}, el("div", {class: "kv small"}, built.flatMap(([k, v]) => [el("div", {}, k), el("div", {}, k === "methods it calls" || k === "experiences it loads" ? v.map((x) => el("div", {class: "mono"}, x)) : refLinks(v))])))));
+  out.push(el("section", {}, el("h2", {}, "Best scores ", el("span", {class: "count"}, best.length ? `over ${used.length} run${used.length > 1 ? "s" : ""}` : "")),
+    best.length ? el("div", {class: "card table-wrap"}, el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Benchmark"), el("th", {}, "Metric"), el("th", {class: "num"}, "Best"), el("th", {}, "Run"))),
+      el("tbody", {}, best.map((x) => el("tr", {onclick: () => go(runHref(x.run))}, el("td", {}, x.bench), el("td", {class: "muted"}, x.metric),
+        el("td", {class: "num mono"}, number(x.v)), el("td", {class: "small"}, runName(x.run)))))))
+      : el("div", {class: "card empty-now"}, used.length ? "Its runs have no benchmark score." : "Never run: no kept run used this config.")));
+  if (used.length) out.push(el("section", {}, el("h2", {}, "Runs ", el("span", {class: "count"}, String(used.length))),
+    el("div", {class: "card table-wrap"}, el("table", {}, el("tbody", {}, used.slice().sort((a, b) => (b.ended || 0) - (a.ended || 0)).map((r) => el("tr", {onclick: () => go(runHref(r))},
+      el("td", {}, runName(r), el("div", {class: "sub"}, [r.method, r.machine].filter(Boolean).join(" · "))), el("td", {}, pill(r.status)),
+      el("td", {class: "small muted"}, r.ended ? ago(Date.now() / 1000 - r.ended) : ""))))))));
+  root.replaceChildren(...out);
 }
 function figuresGallery(project, entries) {
   // Figures live on the machines (they are not kept in the history): those of runs a machine

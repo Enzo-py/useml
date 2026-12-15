@@ -110,7 +110,8 @@ class Experience:
             out.append({"name": step["name"], "function": step["function"],
                         "done": done.get("fingerprint") == step["fingerprint"],
                         "seconds": done.get("seconds"),
-                        "output": (done.get("output") or {}).get("kind")})
+                        "output": (done.get("output") or {}).get("kind"),
+                        **({"cached": done["cached"]} if done.get("cached") else {})})
         return out
 
     def log(self, lines: int = 40) -> str:

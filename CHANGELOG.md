@@ -10,6 +10,21 @@ tag (`v2.7.0`) and a release on [PyPI](https://pypi.org/project/useml/#history).
 A live dashboard that costs nothing when nobody looks, and a code base without silent
 failures. Breaking changes are allowed in 3.0; each one is listed here.
 
+Projects and runs (the last ATIA needs)
+- One step, N models × M benchmarks: `{model}` in a score pattern
+  (`evaluate.{model}.{benchmark}.{metric}`) makes each model a row of the tables (rows
+  `<run>~<model>`; a declared method's name gives the row that method). No run per model.
+- Where a value read from the store comes from: entries written by a step are signed
+  (`meta["_by"]`: experience, step, commit); entries a step reads without computing them
+  are listed in its `done.json` and in the run's record (`cached`). Shown by
+  `useml info run` and on the dashboard ("Read from the store").
+- Tables drawn as images keep their numbers: a figure with `ax.table` is saved with
+  `<name>.table.json`; `exp.record` copies the `.json` written beside a PNG/SVG; both join
+  the run's results. A pandas DataFrame returned by a step is saved as JSON and read back.
+- A model's card on the dashboard: the Modeling page's catalogue links each config to its
+  card (display name, role, description, paper, URL, licence, BibTeX to copy, what it reads
+  and who reads it, best scores, runs).
+
 Monitor
 - A look of its own, "Figure": the dashboard reads like a paper's figure page. White (or
   near black in dark mode), tables drawn as booktabs (a rule above, under the head, at the
@@ -17,6 +32,8 @@ Monitor
   needs you. Titles in Inter Tight, text in Inter, values in Roboto Mono, carried inside
   the page (static/fonts.css, SIL OFL): no request to a font service.
 - Home opens on its content (it stayed empty until another tab was clicked).
+- The charts of a project (evolution, curves, factor scatters) have their axes, and keep
+  their text at its size on wide screens.
 - The page is live: a change on a machine (a step, a log line, a point of a curve, the
   progress bar) shows within a second or two, without reloading. The page asks
   `/api/watch?since=<rev>`, held until something changes, and gets only the machines

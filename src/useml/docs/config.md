@@ -41,7 +41,8 @@ optimizer: {type: SGD, lr: 0.01}
   can never import arbitrary code.
 - `meta` accepts `display_name`, `short_name`, `note`, `cite`, `tags`, and the fields of
   a model card: `description`, `role` (ours, baseline…), `paper`, `url`, `license`.
-  None of them changes the hash.
+  None of them changes the hash. The dashboard shows each config's card (Modeling page,
+  click a name): its meta, what it reads, who reads it, its best scores and its runs.
 
 ### A model made of a config and a trained part
 
