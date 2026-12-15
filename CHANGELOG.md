@@ -11,6 +11,12 @@ A live dashboard that costs nothing when nobody looks, and a code base without s
 failures. Breaking changes are allowed in 3.0; each one is listed here.
 
 Monitor
+- A look of its own, "Figure": the dashboard reads like a paper's figure page. White (or
+  near black in dark mode), tables drawn as booktabs (a rule above, under the head, at the
+  end), curves with real axes and ticks, blue for what runs, vermilion only for what
+  needs you. Titles in Inter Tight, text in Inter, values in Roboto Mono, carried inside
+  the page (static/fonts.css, SIL OFL): no request to a font service.
+- Home opens on its content (it stayed empty until another tab was clicked).
 - The page is live: a change on a machine (a step, a log line, a point of a curve, the
   progress bar) shows within a second or two, without reloading. The page asks
   `/api/watch?since=<rev>`, held until something changes, and gets only the machines

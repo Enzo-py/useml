@@ -7,7 +7,7 @@
 //            overrides, a dataset, a tag.
 //   result   a number a run produced (JSON outputs, last / best value of each curve).
 //   version  the code of the steps; two runs of one version differ only by their factors.
-let view = {kind: "home"};
+let view = {kind: "none"};                         // set by readRoute; "none" so that the first view loads (Home was blank)
 const PROJECT_KINDS = ["project", "method", "bench", "phase"];
 function tabOf(kind) { return ["home", "live", "docs"].includes(kind) ? kind : "projects"; }
 let projectsList = null, projectPage = null, projectsLoaded = 0, projectsError = null;
@@ -15,7 +15,8 @@ let flipped = prefs.get("flipped", {});            // result key -> true: lower 
 let primaries = prefs.get("primary", {});          // project -> result key
 let mapState = {sort: null, desc: true, reference: null, all: false, cell: null, curve: null};
 const LOWER_BETTER = /(loss|error|err\b|perplexity|ppl|mse|mae|rmse|wer|cer|fid|time|seconds|latency|memory|regret|distance)/i;
-const PALETTE = ["#4f46e5", "#0891b2", "#d97706", "#16a34a", "#db2777", "#7c3aed", "#dc2626", "#65a30d"];
+// The series of a figure: blue and orange first (as in the papers' plots), then hues told apart by lightness too.
+const PALETTE = ["#1f5fa8", "#e8812c", "#2e8b57", "#8e5bb5", "#17a2b8", "#b8860b", "#d6609e", "#6b7a90"];
 
 function setView(next) {
   const changed = JSON.stringify(next) !== JSON.stringify(view);
