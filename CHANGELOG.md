@@ -5,7 +5,7 @@ tag (`v2.7.0`) and a release on [PyPI](https://pypi.org/project/useml/#history).
 
 "To do" lists what a version asks of you after `pip install -U "useml[monitor]"`.
 
-## 3.0.0 (in progress) — first step
+## 3.0.0 — 2026-12-16
 
 A live dashboard that costs nothing when nobody looks, and a code base without silent
 failures. Breaking changes are allowed in 3.0; each one is listed here.
