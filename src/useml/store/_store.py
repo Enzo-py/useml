@@ -45,6 +45,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
+from . import _provenance
 from ._spaces import Space, cost_rank
 from ..errors import UndeclaredSpaceError  # noqa: F401 - raised here, defined there
 from ..errors import StoreError, UsageError
@@ -267,6 +268,7 @@ class Store:
             self._count(space, "misses")
             return default
         self._count(space, "hits", digest)
+        self._note(space, digest)
         return value
 
     def path(self, space: str, key) -> Path | None:
@@ -282,7 +284,19 @@ class Store:
             self._count(space, "misses")
             return None
         self._count(space, "hits", digest)
+        self._note(space, digest)
         return path
+
+    def _note(self, space: str, digest: str) -> None:
+        """During an experience's step: where this value comes from (store/_provenance)."""
+        if not _provenance.active():
+            return
+        with self._lock:
+            row = self.connection.execute(
+                "SELECT created, version, meta FROM entries WHERE space = ? AND digest = ?",
+                (space, digest)).fetchone()
+        if row is not None:
+            _provenance.note(space, digest, row[0], row[1], row[2])
 
     def _decode(self, kind: str, inline_value, file_name):
         if kind == "json":
@@ -378,6 +392,9 @@ class Store:
     def _record(self, space, digest, key, kind, inline_value, file_name, size, version,
                 meta, overwrite) -> None:
         now = time.time()
+        signed = _provenance.signature()                 # written by an experience's step
+        if signed and not (meta or {}).get("_by"):
+            meta = {**(meta or {}), "_by": signed}
         statement = "INSERT OR REPLACE" if overwrite else "INSERT OR IGNORE"
         with self._transaction() as connection:
             previous = connection.execute(

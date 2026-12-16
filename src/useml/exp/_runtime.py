@@ -245,6 +245,15 @@ def set_aside(step_dir: Path) -> Path:
     return stale
 
 
+def _commit(folder: Path) -> str | None:
+    """The commit of the code this run started from (its `code/<launch>/code.json`)."""
+    snapshot = read_state(folder).get("code")
+    found = read_json(folder / "code" / snapshot / "code.json", None) if snapshot else None
+    git = (found or {}).get("git") if isinstance(found, dict) else None
+    commit = (git or {}).get("commit") if isinstance(git, dict) else None
+    return str(commit)[:10] if commit else None
+
+
 def execute(folder) -> None:
     """Every step, in order, skipping those already done."""
     folder = Path(folder)
@@ -308,9 +317,15 @@ def execute(folder) -> None:
             from ._blocks import note_output, recording
             from ._capture import Capture
 
-            with recording(step_dir), Capture(folder, name, context=context):  # blocks, tqdm, metrics
-                value = function(*args, **kwargs)
-                note_output(value)
+            from ..store import _provenance
+
+            _provenance.begin(spec.get("name", folder.name), name, _commit(folder))
+            try:
+                with recording(step_dir), Capture(folder, name, context=context):  # blocks, tqdm, metrics
+                    value = function(*args, **kwargs)
+                    note_output(value)
+            finally:
+                cached = _provenance.end()               # values read from the store, and whence
             from ._architecture import capture as capture_architecture
 
             capture_architecture(value, step_dir)                # a model's blocks, if any
@@ -320,7 +335,8 @@ def execute(folder) -> None:
             (step_dir / "done.json").write_text(json.dumps(
                 {"fingerprint": fingerprint, "seconds": seconds, "finished": time.time(),
                  "output": meta, "code": current,
-                 "snapshot": read_state(folder).get("code")}, indent=1))
+                 "snapshot": read_state(folder).get("code"),
+                 **({"cached": cached} if cached else {})}, indent=1))
             print(f"[experience] {name}: done in {seconds:.0f}s ({meta['kind']})", flush=True)
             done_steps.append(name)
             write_state(folder, steps_done=done_steps, step=None, step_progress=None)

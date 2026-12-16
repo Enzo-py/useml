@@ -7,15 +7,16 @@
 //            overrides, a dataset, a tag.
 //   result   a number a run produced (JSON outputs, last / best value of each curve).
 //   version  the code of the steps; two runs of one version differ only by their factors.
-let view = {kind: "home"};
-const PROJECT_KINDS = ["project", "method", "bench", "phase"];
+let view = {kind: "none"};                         // set by readRoute; "none" so that the first view loads (Home was blank)
+const PROJECT_KINDS = ["project", "method", "bench", "phase", "model"];
 function tabOf(kind) { return ["home", "live", "docs"].includes(kind) ? kind : "projects"; }
 let projectsList = null, projectPage = null, projectsLoaded = 0, projectsError = null;
 let flipped = prefs.get("flipped", {});            // result key -> true: lower is better ⇄ higher
 let primaries = prefs.get("primary", {});          // project -> result key
 let mapState = {sort: null, desc: true, reference: null, all: false, cell: null, curve: null};
 const LOWER_BETTER = /(loss|error|err\b|perplexity|ppl|mse|mae|rmse|wer|cer|fid|time|seconds|latency|memory|regret|distance)/i;
-const PALETTE = ["#4f46e5", "#0891b2", "#d97706", "#16a34a", "#db2777", "#7c3aed", "#dc2626", "#65a30d"];
+// The series of a figure: blue and orange first (as in the papers' plots), then hues told apart by lightness too.
+const PALETTE = ["#1f5fa8", "#e8812c", "#2e8b57", "#8e5bb5", "#17a2b8", "#b8860b", "#d6609e", "#6b7a90"];
 
 function setView(next) {
   const changed = JSON.stringify(next) !== JSON.stringify(view);
@@ -35,6 +36,7 @@ function viewHash() {
   if (view.kind === "method") return `#/projects/${encodeURIComponent(view.name)}/${encodeURIComponent(view.method)}`;
   if (view.kind === "bench") return `#/bench/${encodeURIComponent(view.name)}/${encodeURIComponent(view.bench)}`;
   if (view.kind === "phase") return `#/phase/${encodeURIComponent(view.name)}/${view.phase}`;
+  if (view.kind === "model") return `#/model/${encodeURIComponent(view.name)}/${encodeURIComponent(view.model)}`;
   if (view.kind === "live") return "#/live";
   if (view.kind === "docs") return `#/docs/${encodeURIComponent(view.page)}${view.anchor ? `/${encodeURIComponent(view.anchor)}` : ""}`;
   return "#/";
@@ -43,6 +45,7 @@ let projectLoading = null;                          // {name, promise}: one requ
 async function loadProject(name) {
   if (projectLoading && projectLoading.name === name) return projectLoading.promise;
   const promise = call(`api/project?name=${encodeURIComponent(name)}`).then((page) => {
+    if (page && page.project) page.runs = byModel(page.runs || [], page.project);   // {model}: a row per model
     projectPage = page; projectsLoaded = Date.now(); return page;
   }).finally(() => { if (projectLoading && projectLoading.promise === promise) projectLoading = null; });
   projectLoading = {name, promise};
@@ -265,6 +268,7 @@ function renderProjectsView() {
   if (view.kind === "project") renderProject(root);
   else if (view.kind === "bench") renderBench(root);
   else if (view.kind === "phase") renderPhase(root);
+  else if (view.kind === "model") renderModelCard(root);
   else renderMethod(root);
   // A link asked to show one panel of the new page (the figure of a step's blocks).
   const target = mapState.scrollTo && document.getElementById(mapState.scrollTo);

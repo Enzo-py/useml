@@ -258,6 +258,9 @@ function readRoute() {
   } else if (parts[0] === "phase" && parts[2]) {
     route = null;
     setView({kind: "phase", name: parts[1], phase: parts[2]});
+  } else if (parts[0] === "model" && parts[2]) {
+    route = null;
+    setView({kind: "model", name: parts[1], model: parts.slice(2).join("/")});
   } else if (parts[0] === "bench" && parts[2]) {
     route = null;
     setView({kind: "bench", name: parts[1], bench: parts.slice(2).join("/")});
@@ -406,25 +409,31 @@ function chart(points, name) {
   if (data.length < 2) return null;
   const xs = data.map((d) => d[0]), ys = data.map((d) => d[1]);
   const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
-  const w = 640, h = 180, left = 8, right = 8, top = 10, bottom = 22;
+  // Drawn as a paper's figure: an axis on the left and at the bottom, three ticks on each.
+  const w = 640, h = 200, left = 52, right = 12, top = 10, bottom = 26;
   const px = (x) => left + (maxX === minX ? .5 : (x - minX) / (maxX - minX)) * (w - left - right);
   const py = (y) => top + (1 - (maxY === minY ? .5 : (y - minY) / (maxY - minY))) * (h - top - bottom);
   const path = data.map(([x, y], i) => `${i ? "L" : "M"}${px(x).toFixed(1)},${py(y).toFixed(1)}`).join(" ");
-  const area = `${path} L${px(maxX).toFixed(1)},${h - bottom} L${px(minX).toFixed(1)},${h - bottom} Z`;
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", `0 0 ${w} ${h}`); svg.setAttribute("preserveAspectRatio", "none");
-  const grid = [0, .5, 1].map((f) => `<line x1="${left}" x2="${w - right}" y1="${top + f * (h - top - bottom)}" y2="${top + f * (h - top - bottom)}" stroke="var(--line)" stroke-width="1"/>`).join("");
+  const ys3 = maxY === minY ? [minY] : [minY, (minY + maxY) / 2, maxY];
+  const xs3 = maxX === minX ? [minX] : [minX, (minX + maxX) / 2, maxX];
+  const ticks = ys3.map((v) => `<line x1="${left - 4}" x2="${left}" y1="${py(v)}" y2="${py(v)}" stroke="var(--rule)"/>` +
+      `<line x1="${left}" x2="${w - right}" y1="${py(v)}" y2="${py(v)}" stroke="var(--line)" stroke-dasharray="2 3"/>`).join("") +
+    xs3.map((v) => `<line x1="${px(v)}" x2="${px(v)}" y1="${h - bottom}" y2="${h - bottom + 4}" stroke="var(--rule)"/>`).join("");
   const [lx, ly] = data[data.length - 1];
-  svg.innerHTML = `${grid}<path d="${area}" fill="var(--accent)" opacity=".08"/>` +
-    `<path d="${path}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>` +
-    `<circle cx="${px(lx)}" cy="${py(ly)}" r="3.5" fill="var(--accent)"/>` +
+  svg.innerHTML = ticks +
+    `<path d="M${left},${top} V${h - bottom} H${w - right}" fill="none" stroke="var(--rule)" stroke-width="1" vector-effect="non-scaling-stroke"/>` +
+    `<path d="${path}" fill="none" stroke="var(--series-1)" stroke-width="1.8" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>` +
+    `<circle cx="${px(lx)}" cy="${py(ly)}" r="3.5" fill="var(--series-1)"/>` +
     `<line id="cursor" y1="${top}" y2="${h - bottom}" stroke="var(--faint)" stroke-dasharray="3 3" visibility="hidden"/>`;
-  const axis = (text, x, anchor) => {
+  const label = (text, x, y, anchor) => {
     const t = document.createElementNS("http://www.w3.org/2000/svg", "text");
-    t.setAttribute("x", x); t.setAttribute("y", h - 6); t.setAttribute("font-size", "11"); t.setAttribute("text-anchor", anchor);
-    t.setAttribute("fill", "var(--faint)"); t.textContent = text; svg.append(t);
+    t.setAttribute("x", x); t.setAttribute("y", y); t.setAttribute("font-size", "10.5"); t.setAttribute("text-anchor", anchor);
+    t.setAttribute("fill", "var(--muted)"); t.textContent = text; svg.append(t);
   };
-  axis(`step ${number(minX)}`, left, "start"); axis(`step ${number(maxX)}`, w - right, "end");
+  for (const v of ys3) label(number(v), left - 8, py(v) + 3.5, "end");
+  xs3.forEach((v, i) => label(i === 0 ? `step ${number(v)}` : number(v), px(v), h - 8, i === 0 ? "start" : i === xs3.length - 1 ? "end" : "middle"));
   const tip = el("div", {class: "tip", hidden: true});
   const box = el("div", {class: "chart"}, svg, tip);
   const cursor = svg.querySelector("#cursor");

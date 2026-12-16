@@ -75,6 +75,7 @@ def record(experience, project: dict | None = None, *, machine: str | None = Non
                    "reads": wiring.get(s["name"], {}).get("reads", []),
                    "inputs": wiring.get(s["name"], {}).get("inputs", []),
                    "output": s.get("output"),
+                   **({"cached": s["cached"]} if s.get("cached") else {}),
                    **({"protocol": proto} if (proto := protocols_used.get(s["name"])) else {}),
                    "phase": phase_of(s["name"], s["function"], project, s.get("output"),
                                      (protocols_used.get(s["name"]) or {}).get("kind")),

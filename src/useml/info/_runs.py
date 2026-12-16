@@ -59,6 +59,18 @@ def run(src, ref: str, *, project_name: str | None = None, code: bool = False,
     steps = record.get("steps") or []
     if steps:
         lines.append("STEPS: " + " · ".join(f"{s['name']} {('✓ ' + num(s['seconds']) + 's') if s.get('done') else '✗'} ({s['function']})" for s in steps))
+    cached = [(s["name"], c) for s in steps for c in s.get("cached") or []]
+    if cached:
+        lines.append(f"READ FROM THE STORE ({len(cached)} values computed elsewhere):")
+        for step, entry in cached[:12]:
+            by = entry.get("by") or {}
+            when = time.strftime("%Y-%m-%d %H:%M", time.localtime(entry["created"])) if entry.get("created") else "?"
+            lines.append(f"  {step}: {entry.get('space')} computed {when}"
+                         + (f" by {by.get('experience')}/{by.get('step')}" if by else " outside a step")
+                         + (f" · commit {by['commit']}" if by.get("commit") else
+                            f" · version {entry['version']}" if entry.get("version") else ""))
+        if len(cached) > 12:
+            lines.append(f"  … {len(cached) - 12} more")
     if record.get("datasets"):
         lines.append("DATA: " + ", ".join(record["datasets"]))
     for config in record.get("configs") or []:

@@ -155,7 +155,7 @@ function evolutionSection(project, runs) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", `0 0 ${w} ${h}`); svg.setAttribute("class", "scatter");
   const isRecord = new Set(records.map((r) => r.run));
-  svg.innerHTML = `<path d="${stair}" fill="none" stroke="var(--ok)" stroke-width="2" vector-effect="non-scaling-stroke"/>` +
+  svg.innerHTML = `<path d="M${left},${top} V${h - bottom} H${w - right}" fill="none" stroke="var(--rule)" stroke-width="1" vector-effect="non-scaling-stroke"/>` + `<path d="${stair}" fill="none" stroke="var(--ok)" stroke-width="2" vector-effect="non-scaling-stroke"/>` +
     timeline.map((r, i) => `<circle cx="${px(i).toFixed(1)}" cy="${py(r.results[main]).toFixed(1)}" r="${isRecord.has(r) ? 6 : 4}" fill="${PALETTE[versions.indexOf(r.version) % PALETTE.length]}" fill-opacity="${isRecord.has(r) ? 1 : .55}" ${isRecord.has(r) ? 'stroke="var(--ok)" stroke-width="2"' : ""}><title></title></circle>`).join("");
   [...svg.querySelectorAll("title")].forEach((t, i) => { const r = timeline[i]; t.textContent = `${shortName(r.experience)} · ${number(r.results[main])} · v${r.version}${r.note ? `\n${r.note}` : ""}`; });
   const label = (text, x, y, anchor) => {
@@ -700,12 +700,42 @@ function compiledScores(project) {
   }).filter(Boolean));
   return scoreCache.get(text);
 }
-function matchScore(compiled, key, experience) {
+function matchFields(compiled, key, experience) {
   for (const c of compiled) {
     const found = c.key.exec(key);
     if (!found) continue;
     const fields = {...c.fixed, ...found.groups};
     if (c.run) { const named = c.run.exec(experience || ""); if (!named) continue; Object.assign(fields, named.groups); }
+    return fields;
+  }
+  return null;
+}
+// One step that scores N models (a pattern with {model}): each model is a row of its own,
+// the same rule as useml.projects.by_model.
+function byModel(runs, project) {
+  const compiled = compiledScores(project);
+  if (!compiled.length) return runs;
+  const methods = project.methods || {};
+  const out = [];
+  for (const run of runs) {
+    const groups = {};
+    for (const [key, value] of Object.entries(run.results || {})) {
+      if (typeof value !== "number") continue;
+      const fields = matchFields(compiled, key, run.experience);
+      if (fields && fields.model) (groups[fields.model] ||= {})[key] = value;
+    }
+    const models = Object.keys(groups).sort();
+    if (!models.length) { out.push(run); continue; }
+    const taken = new Set(models.flatMap((m) => Object.keys(groups[m])));
+    out.push({...run, results: Object.fromEntries(Object.entries(run.results).filter(([k]) => !taken.has(k))), models});
+    for (const model of models) out.push({...run, id: `${run.id}~${model}`, of: run.id, model, label: model,
+      method: model in methods ? model : run.method, tags: {...(run.tags || {}), label: model}, results: groups[model]});
+  }
+  return out;
+}
+function matchScore(compiled, key, experience) {
+  const fields = matchFields(compiled, key, experience);
+  if (fields) {
     let bench = fields.benchmark + (fields.task ? `/${fields.task}` : "");
     const settings = Object.entries(fields).filter(([k]) => !["benchmark", "task", "metric", "model", "_"].includes(k)).sort((a, b) => a[0].localeCompare(b[0]));
     if (settings.length) bench += ` [${settings.map(([k, v]) => `${k}=${v}`).join(", ")}]`;
@@ -884,7 +914,7 @@ function scatter(link, cell) {
   const py = (y) => top + (1 - (maxY === minY ? .5 : (y - minY) / (maxY - minY))) * (h - top - bottom);
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", `0 0 ${w} ${h}`); svg.setAttribute("class", "scatter");
-  let html = `<line x1="${left}" x2="${w - right}" y1="${h - bottom}" y2="${h - bottom}" stroke="var(--line)"/>`;
+  let html = `<path d="M${left},${top} V${h - bottom} H${w - right}" fill="none" stroke="var(--rule)" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
   if (!numeric) {
     levels.forEach((level, i) => {
       const group = link.groups[level], mean = group.reduce((a, b) => a + b, 0) / group.length;
@@ -929,12 +959,14 @@ function curvesSection(runs) {
     const all = series.flatMap((s) => s.points);
     const minX = Math.min(...all.map((p) => p[0])), maxX = Math.max(...all.map((p) => p[0]));
     const minY = Math.min(...all.map((p) => p[1])), maxY = Math.max(...all.map((p) => p[1]));
-    const w = 640, h = 220, pad = 10, bottom = 22;
-    const px = (x) => pad + (maxX === minX ? .5 : (x - minX) / (maxX - minX)) * (w - 2 * pad);
-    const py = (y) => pad + (1 - (maxY === minY ? .5 : (y - minY) / (maxY - minY))) * (h - pad - bottom);
+    const w = 640, h = 220, left = 52, right = 12, top = 10, bottom = 26;
+    const px = (x) => left + (maxX === minX ? .5 : (x - minX) / (maxX - minX)) * (w - left - right);
+    const py = (y) => top + (1 - (maxY === minY ? .5 : (y - minY) / (maxY - minY))) * (h - top - bottom);
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", `0 0 ${w} ${h}`); svg.setAttribute("class", "scatter");
-    svg.innerHTML = series.map((s, i) => {
+    const tick = (text, x, y, anchor) => `<text x="${x}" y="${y}" font-size="11" text-anchor="${anchor}" fill="var(--muted)">${esc(text)}</text>`;
+    svg.innerHTML = `<path d="M${left},${top} V${h - bottom} H${w - right}" fill="none" stroke="var(--rule)" stroke-width="1" vector-effect="non-scaling-stroke"/>` + tick(number(maxY), left - 6, top + 8, "end") + tick(number(minY), left - 6, h - bottom, "end") +
+      tick(`step ${number(minX)}`, left, h - 8, "start") + tick(number(maxX), w - right, h - 8, "end") + series.map((s, i) => {
       const path = s.points.map(([x, y], j) => `${j ? "L" : "M"}${px(x).toFixed(1)},${py(y).toFixed(1)}`).join(" ");
       const [lx, ly] = s.points[s.points.length - 1];
       return `<path d="${path}" fill="none" stroke="${PALETTE[i % PALETTE.length]}" stroke-width="${s.run.live ? 3 : 1.8}" vector-effect="non-scaling-stroke"/>` +

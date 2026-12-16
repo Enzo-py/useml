@@ -426,3 +426,39 @@ def masked_sum(values, mask):
 def use_masked_sum():
     values, mask = np.ones((2, 3)), np.ones((2, 3), dtype=bool)
     return {"total": masked_sum(values, mask)}
+
+
+# ── useml 3: the store's provenance, tables kept as numbers ─────────────────
+
+def store_write(key: str, value: float) -> float:
+    import useml
+
+    space = useml.store.open().declare("demo/scores", cost="expensive")
+    space.put(key, value)
+    return value
+
+
+def store_read(key: str) -> dict:
+    import useml
+
+    space = useml.store.open().declare("demo/scores", cost="expensive")
+    return {"auc": space.get(key)}
+
+
+def frame():
+    import pandas as pd
+
+    return pd.DataFrame({"mAP": [0.71, 0.64], "F1": [0.68, 0.62]}, index=["ours", "clip"])
+
+
+def table_figure():
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    figure, axes = plt.subplots()
+    axes.axis("off")
+    axes.table(cellText=[["0.712", "0.684"], ["0.641", "0.622"]], colLabels=["mAP", "F1"],
+               rowLabels=["ours", "clip"])
+    return figure
