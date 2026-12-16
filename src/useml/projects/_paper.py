@@ -2,9 +2,9 @@
 
 Tag the runs of a table with its name, when they are declared or recorded:
 
-    exp.experience("eval/siglip", tags={"paper": "tab3", "label": "SigLIP-512",
-                                        "cite": "zhai2023sigmoid"})
-    exp.record("atia/clip", results={...}, tags={"paper": ["tab3", "fig2"], "label": "CLIP"})
+    exp.experience("eval/vit", tags={"paper": "tab3", "label": "ViT-L",
+                                        "cite": "dosovitskiy2021image"})
+    exp.record("survey/clip", results={...}, tags={"paper": ["tab3", "fig2"], "label": "CLIP"})
 
 Then every number of the table can be traced to its run, and the table exported:
 

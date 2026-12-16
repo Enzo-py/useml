@@ -34,17 +34,17 @@ def legacy(exps, name="reb-edges-v7", **spec):
 # ── exp.record ───────────────────────────────────────────────────────────────
 
 def test_record_writes_a_finished_run(exps):
-    e = exp.record("atia/table3", step="siglip", factors={"res": 512},
+    e = exp.record("survey/table3", step="vit", factors={"res": 512},
                    results={"auc": 0.91}, note="table 3")
-    assert e.status == "done" and e.results() == {"siglip": {"auc": 0.91}}
-    exp.record("atia/table3", step="clip", factors={"res": 224}, results={"auc": 0.88})
-    e = exp.open("atia/table3")
-    assert [s["name"] for s in e.steps()] == ["siglip", "clip"]
-    assert exp.get("atia/table3/clip") == {"auc": 0.88}
-    record = projects.record(e, {"name": "atia"})
+    assert e.status == "done" and e.results() == {"vit": {"auc": 0.91}}
+    exp.record("survey/table3", step="clip", factors={"res": 224}, results={"auc": 0.88})
+    e = exp.open("survey/table3")
+    assert [s["name"] for s in e.steps()] == ["vit", "clip"]
+    assert exp.get("survey/table3/clip") == {"auc": 0.88}
+    record = projects.record(e, {"name": "survey"})
     assert record["origin"] == "recorded" and record["status"] == "done"
-    assert record["factors"] == {"siglip.res": 512, "clip.res": 224}
-    assert record["results"] == {"siglip.auc": 0.91, "clip.auc": 0.88}
+    assert record["factors"] == {"vit.res": 512, "clip.res": 224}
+    assert record["results"] == {"vit.auc": 0.91, "clip.auc": 0.88}
     assert record["note"] == "table 3"
 
 
@@ -109,7 +109,7 @@ def test_adopt_reads_a_former_folder_without_changing_it(exps):
     assert exp.get("legacy/reb-edges-v7/folder") == folder.resolve()
     assert exp.get("legacy/reb-edges-v7/results") == {"eval_results": {"auc": 0.87, "split": {"val": 0.85}}}
     assert sorted((p.name, p.stat().st_mtime) for p in folder.iterdir()) == before
-    record = projects.record(e, {"name": "atia"})
+    record = projects.record(e, {"name": "survey"})
     assert record["origin"] == "adopted" and record["git"]["commit"] == "abc123def4"
     assert record["imported"]["name"] == "reb-edges-v7"
     assert record["results"]["results.eval_results.auc"] == 0.87
@@ -154,12 +154,12 @@ def test_import_store_space(exps, tmp_path):
 
     store = stores.open(tmp_path / "store")
     store.declare("results/scores", cost="cheap")
-    store.put("results/scores", ["siglip", "coco"], {"auc": 0.9}, version="v1")
+    store.put("results/scores", ["vit", "coco"], {"auc": 0.9}, version="v1")
     store.put("results/scores", ["clip", "coco"], {"auc": 0.8}, version="v1")
     e = exp.import_store("results/scores", store=store)
     assert e.name == "imported/results/scores"
-    assert exp.get(f"{e.name}/results") == {"siglip/coco": {"auc": 0.9}, "clip/coco": {"auc": 0.8}}
-    record = projects.record(e, {"name": "atia"})
+    assert exp.get(f"{e.name}/results") == {"vit/coco": {"auc": 0.9}, "clip/coco": {"auc": 0.8}}
+    record = projects.record(e, {"name": "survey"})
     assert record["origin"] == "imported" and record["imported"]["commit"] == "v1"
 
 

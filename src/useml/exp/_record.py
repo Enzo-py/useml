@@ -4,7 +4,7 @@ Three ways in, one result: a real useml experience on disk (`experience.json`, `
 `steps/<name>/done.json`), so `exp.get`, `exp.open(...).results()`, `useml project show` and
 the dashboard read it like any other run.
 
-    exp.record("atia/table3", step="siglip", factors={"res": 512},
+    exp.record("survey/table3", step="vit", factors={"res": 512},
                results={"auc": 0.91}, figures={"roc": fig})
         A run made by hand, in a notebook or a script. The notebook (or script) is
         fingerprinted and the git state recorded, as for a launched run. Recording again
@@ -12,7 +12,7 @@ the dashboard read it like any other run.
         never deleted); another step is added next to the others.
 
     exp.adopt("experiences/reb-edges-v7", outputs={"model": "best.pt"},
-              config="siglip_512_map")
+              config="vit_512_map")
         A folder of ANOTHER system read as a useml experience (named `legacy/<name>` by
         default). Nothing in the folder is changed or copied: each step's output points
         to a file or a folder of it, loaded by suffix, by `loader=`, or into the model

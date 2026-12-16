@@ -136,7 +136,7 @@ like any run, and its record says where it came from (`origin`).
 
 ```python
 # in a notebook or a script: a run made by hand
-exp.record("atia/table3", step="siglip", factors={"res": 512},
+exp.record("survey/table3", step="vit", factors={"res": 512},
            results={"auc": 0.91}, figures={"roc": fig})       # fig: matplotlib, or a file
 ```
 
@@ -148,7 +148,7 @@ when it cannot be found. Recording again under the same name and step replaces t
 ```python
 # a folder of another system, read as useml outputs; nothing in it changes
 exp.adopt("experiences/reb-edges-v7", outputs={"model": "best.pt"},
-          config="siglip_512_map")                 # -> experience "legacy/reb-edges-v7"
+          config="vit_512_map")                 # -> experience "legacy/reb-edges-v7"
 model = exp.get("legacy/reb-edges-v7/model")       # the config built, the weights loaded
 ```
 

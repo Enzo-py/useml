@@ -10,7 +10,7 @@ import pytest
 from useml import exp, projects
 from useml.projects import _paper
 
-PROJECT = {"name": "atia", "focus": "edges", "datasets": ["coco"],
+PROJECT = {"name": "survey", "focus": "edges", "datasets": ["coco"],
            "methods": {"edges": {"status": "active"}, "clip": {"status": "reference"}}}
 
 
@@ -70,7 +70,7 @@ def test_anonymous_export_of_the_project():
     records = _paper.anonymize_records(RECORDS, PROJECT)
     project = _paper.anonymous_project(PROJECT, records)
     text = json.dumps({"p": project, "r": records}) + projects.to_markdown(project, records)
-    for secret in ("internal", "edges", "secret note", "gpu-7", "radford", "atia"):
+    for secret in ("internal", "edges", "secret note", "gpu-7", "radford", "survey"):
         assert secret not in text
     assert {r["method"] for r in records} == {"ours", "baseline-a"}
     assert records[0]["factors"] == {"train.lr": 0.001}
