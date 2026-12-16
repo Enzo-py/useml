@@ -123,8 +123,8 @@ What a step returns is saved by type:
 `exp.register_saver(kind, predicate, save, load)` teaches it another type.
 
 **A table drawn as an image keeps its numbers.** A figure that holds a table (`ax.table`)
-is saved with `<name>.table.json` beside its `.png`; `exp.record(figures={"tab3":
-"tab3.svg"})` copies a `tab3.json` written beside the image. Their numbers join the run's
+is saved with `<name>.table.json` beside its `.png`; `exp.record(figures={"tab1":
+"tab1.svg"})` copies a `tab1.json` written beside the image. Their numbers join the run's
 results (`<step>.<figure>.<row>.<column>`), so a paper table rendered as PNG/SVG can still be
 read, compared and scored.
 
@@ -136,8 +136,8 @@ like any run, and its record says where it came from (`origin`).
 
 ```python
 # in a notebook or a script: a run made by hand
-exp.record("survey/table3", step="vit", factors={"res": 512},
-           results={"auc": 0.91}, figures={"roc": fig})       # fig: matplotlib, or a file
+exp.record("survey/table1", step="vit", factors={"res": 384},
+           results={"auc": 0.83}, figures={"roc": fig})       # fig: matplotlib, or a file
 ```
 
 The notebook (or script) is fingerprinted (its code cells only: outputs and counters do

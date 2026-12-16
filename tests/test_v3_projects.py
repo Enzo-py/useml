@@ -40,31 +40,31 @@ def project(tmp_path, monkeypatch):
 
 def test_a_model_in_the_key_makes_a_row_per_model():
     compiled = [projects.compile_score("eval.{model}.{benchmark}.{metric}")]
-    run = {"id": "abc", "experience": "edges/eval-all", "method": "vit-map", "tags": {"paper": "tab3"},
-           "results": {"eval.vit.coco.auc": 0.91, "eval.clip.coco.auc": 0.85,
-                       "eval.clip.vg.auc": 0.80, "train.loss.last": 0.2}}
+    run = {"id": "abc", "experience": "edges/eval-all", "method": "vit-map", "tags": {"paper": "tab1"},
+           "results": {"eval.vit.coco.auc": 0.91, "eval.resnet.coco.auc": 0.85,
+                       "eval.resnet.vg.auc": 0.80, "train.loss.last": 0.2}}
     rows = projects.by_model([run, {"id": "x", "experience": "e", "results": {"a.b": 1}}],
-                             compiled, {"clip": {}, "vit-map": {}})
-    assert [r["id"] for r in rows] == ["abc", "abc~clip", "abc~vit", "x"]
-    assert rows[0]["results"] == {"train.loss.last": 0.2} and rows[0]["models"] == ["clip", "vit"]
-    clip = rows[1]
-    assert clip["method"] == "clip" and clip["of"] == "abc" and clip["label"] == "clip"
-    assert clip["results"] == {"eval.clip.coco.auc": 0.85, "eval.clip.vg.auc": 0.80}
-    assert clip["tags"] == {"paper": "tab3", "label": "clip"}
+                             compiled, {"resnet": {}, "vit-map": {}})
+    assert [r["id"] for r in rows] == ["abc", "abc~resnet", "abc~vit", "x"]
+    assert rows[0]["results"] == {"train.loss.last": 0.2} and rows[0]["models"] == ["resnet", "vit"]
+    resnet = rows[1]
+    assert resnet["method"] == "resnet" and resnet["of"] == "abc" and resnet["label"] == "resnet"
+    assert resnet["results"] == {"eval.resnet.coco.auc": 0.85, "eval.resnet.vg.auc": 0.80}
+    assert resnet["tags"] == {"paper": "tab1", "label": "resnet"}
     assert rows[2]["method"] == "vit-map"          # not a declared method: the run's
-    assert projects.match_score(compiled, "eval.clip.vg.auc", "") == ("vg", "auc")
+    assert projects.match_score(compiled, "eval.resnet.vg.auc", "") == ("vg", "auc")
 
 
 def test_info_reads_each_model_as_a_row():
     from useml.info._benchmarks import scores, with_scores
 
     page = {"project": {"name": "p", "scores": ["eval.{model}.{benchmark}.{metric}"],
-                        "methods": {"clip": {}}},
+                        "methods": {"resnet": {}}},
             "runs": [{"id": "r1", "experience": "e", "method": "ours",
-                      "results": {"eval.ours.coco.auc": 0.9, "eval.clip.coco.auc": 0.8}}]}
+                      "results": {"eval.ours.coco.auc": 0.9, "eval.resnet.coco.auc": 0.8}}]}
     page = with_scores(page)
     by_id = {r["id"]: r for r in page["runs"]}
-    assert scores(by_id["r1~clip"]) == {("coco", "auc"): 0.8}
+    assert scores(by_id["r1~resnet"]) == {("coco", "auc"): 0.8}
     assert scores(by_id["r1~ours"]) == {("coco", "auc"): 0.9}
     assert scores(by_id["r1"]) == {}
 
@@ -106,13 +106,13 @@ def test_a_step_reading_its_own_writes_notes_nothing():
 def test_a_figure_with_a_table_keeps_its_numbers():
     pytest.importorskip("matplotlib")
     with exp.experience("figs", detach=False) as e:
-        e.step(steps.table_figure, name="table3")
-    folder = e.folder / "steps" / "table3"
+        e.step(steps.table_figure, name="table1")
+    folder = e.folder / "steps" / "table1"
     assert (folder / "output.png").exists()
     kept = json.loads((folder / "output.table.json").read_text())
-    assert kept == {"table-0": {"ours": {"mAP": 0.712, "F1": 0.684}, "clip": {"mAP": 0.641, "F1": 0.622}}}
+    assert kept == {"table-0": {"ours": {"mAP": 0.712, "F1": 0.684}, "resnet": {"mAP": 0.641, "F1": 0.622}}}
     results = projects.record(e, {"name": "p"})["results"]
-    assert results["table3.output.table-0.ours.mAP"] == 0.712
+    assert results["table1.output.table-0.ours.mAP"] == 0.712
 
 
 def test_a_dataframe_output_is_json_and_comes_back():
@@ -121,13 +121,13 @@ def test_a_dataframe_output_is_json_and_comes_back():
         e.step(steps.frame, name="table")
     back = exp.get("frames", "table")
     assert isinstance(back, pd.DataFrame) and back.loc["ours", "mAP"] == 0.71
-    assert projects.record(e, {"name": "p"})["results"]["table.clip.F1"] == 0.62
+    assert projects.record(e, {"name": "p"})["results"]["table.resnet.F1"] == 0.62
 
 
 def test_record_keeps_the_numbers_written_beside_an_image(tmp_path):
-    image = tmp_path / "tab3.svg"
+    image = tmp_path / "tab1.svg"
     image.write_text("<svg xmlns='http://www.w3.org/2000/svg'/>")
-    (tmp_path / "tab3.json").write_text(json.dumps({"ours": {"auc": 0.91}}))
-    e = exp.record("survey/tab3", figures={"tab3": image}, results={"n": 3})
-    assert (e.folder / "steps" / "record" / "figure-tab3.table.json").exists()
-    assert projects.record(e, {"name": "p"})["results"]["record.figure-tab3.ours.auc"] == 0.91
+    (tmp_path / "tab1.json").write_text(json.dumps({"ours": {"auc": 0.91}}))
+    e = exp.record("survey/tab1", figures={"tab1": image}, results={"n": 3})
+    assert (e.folder / "steps" / "record" / "figure-tab1.table.json").exists()
+    assert projects.record(e, {"name": "p"})["results"]["record.figure-tab1.ours.auc"] == 0.91
