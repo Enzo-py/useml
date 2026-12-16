@@ -10,7 +10,7 @@ tag (`v2.7.0`) and a release on [PyPI](https://pypi.org/project/useml/#history).
 A live dashboard that costs nothing when nobody looks, and a code base without silent
 failures. Breaking changes are allowed in 3.0; each one is listed here.
 
-Projects and runs (the last ATIA needs)
+Projects and runs
 - One step, N models × M benchmarks: `{model}` in a score pattern
   (`evaluate.{model}.{benchmark}.{metric}`) makes each model a row of the tables (rows
   `<run>~<model>`; a declared method's name gives the row that method). No run per model.

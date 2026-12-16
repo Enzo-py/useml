@@ -1,4 +1,4 @@
-"""useml 3, the last ATIA needs: N models scored by one step ({model}), where a value read
+"""useml 3 projects and runs: N models scored by one step ({model}), where a value read
 from the store comes from, and tables drawn as images that keep their numbers."""
 from __future__ import annotations
 
@@ -40,18 +40,18 @@ def project(tmp_path, monkeypatch):
 
 def test_a_model_in_the_key_makes_a_row_per_model():
     compiled = [projects.compile_score("eval.{model}.{benchmark}.{metric}")]
-    run = {"id": "abc", "experience": "edges/eval-all", "method": "siglip-map", "tags": {"paper": "tab3"},
-           "results": {"eval.siglip.coco.auc": 0.91, "eval.clip.coco.auc": 0.85,
+    run = {"id": "abc", "experience": "edges/eval-all", "method": "vit-map", "tags": {"paper": "tab3"},
+           "results": {"eval.vit.coco.auc": 0.91, "eval.clip.coco.auc": 0.85,
                        "eval.clip.vg.auc": 0.80, "train.loss.last": 0.2}}
     rows = projects.by_model([run, {"id": "x", "experience": "e", "results": {"a.b": 1}}],
-                             compiled, {"clip": {}, "siglip-map": {}})
-    assert [r["id"] for r in rows] == ["abc", "abc~clip", "abc~siglip", "x"]
-    assert rows[0]["results"] == {"train.loss.last": 0.2} and rows[0]["models"] == ["clip", "siglip"]
+                             compiled, {"clip": {}, "vit-map": {}})
+    assert [r["id"] for r in rows] == ["abc", "abc~clip", "abc~vit", "x"]
+    assert rows[0]["results"] == {"train.loss.last": 0.2} and rows[0]["models"] == ["clip", "vit"]
     clip = rows[1]
     assert clip["method"] == "clip" and clip["of"] == "abc" and clip["label"] == "clip"
     assert clip["results"] == {"eval.clip.coco.auc": 0.85, "eval.clip.vg.auc": 0.80}
     assert clip["tags"] == {"paper": "tab3", "label": "clip"}
-    assert rows[2]["method"] == "siglip-map"          # not a declared method: the run's
+    assert rows[2]["method"] == "vit-map"          # not a declared method: the run's
     assert projects.match_score(compiled, "eval.clip.vg.auc", "") == ("vg", "auc")
 
 
@@ -128,6 +128,6 @@ def test_record_keeps_the_numbers_written_beside_an_image(tmp_path):
     image = tmp_path / "tab3.svg"
     image.write_text("<svg xmlns='http://www.w3.org/2000/svg'/>")
     (tmp_path / "tab3.json").write_text(json.dumps({"ours": {"auc": 0.91}}))
-    e = exp.record("atia/tab3", figures={"tab3": image}, results={"n": 3})
+    e = exp.record("survey/tab3", figures={"tab3": image}, results={"n": 3})
     assert (e.folder / "steps" / "record" / "figure-tab3.table.json").exists()
     assert projects.record(e, {"name": "p"})["results"]["record.figure-tab3.ours.auc"] == 0.91

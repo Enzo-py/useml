@@ -49,7 +49,7 @@ optimizer: {type: SGD, lr: 0.01}
 ```yaml
 # configs/models/full.yaml
 type: Pipeline
-encoder: {ref: siglip_512}
+encoder: {ref: vit_512}
 calls:                                  # called once built, in this order
   use_edge_model: {exp: "legacy/reb-edges-v7/model"}
   freeze: {layers: 3}

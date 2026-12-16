@@ -570,8 +570,8 @@ draws the flow, the settings and which version each run used. As text:
 Tag the runs of a table of the paper with its name, on the experience or the record:
 
 ```python
-exp.experience("eval/siglip", tags={"paper": "tab3", "label": "SigLIP-512", "cite": "zhai2023sigmoid"})
-exp.record("atia/clip", results={...}, tags={"paper": ["tab3", "fig2"], "label": "CLIP"})
+exp.experience("eval/vit", tags={"paper": "tab3", "label": "ViT-L", "cite": "dosovitskiy2021image"})
+exp.record("survey/clip", results={...}, tags={"paper": ["tab3", "fig2"], "label": "CLIP"})
 ```
 
 ```bash

@@ -10,7 +10,7 @@
     exp.open("vision/baseline").results()          # the numbers of every step
     exp.ls(); exp.running()
 
-    exp.record("atia/table3", results={"auc": 0.91})  # a run made by hand, in a notebook
+    exp.record("survey/table3", results={"auc": 0.91})  # a run made by hand, in a notebook
     exp.adopt("experiences/reb-edges-v7")              # a folder of the former system
 
 A step is an importable function; its arguments are plain values, outputs of earlier
