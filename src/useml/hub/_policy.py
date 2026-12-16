@@ -36,6 +36,10 @@ import threading
 import traceback
 import warnings
 import weakref
+from ..errors import ParallelDownloadError  # noqa: F401 - raised here, defined there
+from .._log import logger
+
+log = logger("hub")
 
 _ORIGINAL_HUB_THREAD_MAP = None        # huggingface_hub's parallel thread_map
 _ORIGINAL_DATASETS_THREAD_MAP = None   # datasets' own, separate parallel thread_map
@@ -97,7 +101,7 @@ def _patch_hub(parallel: bool) -> None:
     if snapshot is None:
         try:
             import huggingface_hub._snapshot_download as snapshot
-        except Exception:
+        except ImportError:
             return                             # hub not installed: nothing to patch
     # huggingface_hub ≥ 1.32 renamed `thread_map` to `hf_thread_map` (same signature).
     name = "hf_thread_map" if hasattr(snapshot, "hf_thread_map") else "thread_map"
@@ -217,7 +221,7 @@ def apply_configured_policy() -> None:
     try:
         parallel = bool(paths.config().get("hub", {}).get("parallel", False))
     except ValueError as error:                # an unreadable config must not open the gate
-        print(f"⚠ {error}; downloads stay sequential.", file=sys.stderr)
+        log.warning("useml: %s; downloads stay sequential.", error)
         parallel = False
     allow_parallel() if parallel else sequential()
 
@@ -238,10 +242,6 @@ _thread_sockets: dict = {}
 # to a `weakref.finalize`, which releases the count on close() OR on garbage collection,
 # exactly once (a socket collected without close() must not stay counted forever).
 _tracked_sockets: "weakref.WeakKeyDictionary" = weakref.WeakKeyDictionary()
-
-
-class ParallelDownloadError(RuntimeError):
-    """A second thread tried to open a network connection while another holds one."""
 
 
 def _is_local_address(address) -> bool:

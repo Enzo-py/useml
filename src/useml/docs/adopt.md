@@ -15,7 +15,9 @@ useml init --no-project     # only the machine config
 
 - overwrite a value that is already set;
 - move or delete a file, a cache or a dataset;
-- touch an experience written by another tool.
+- touch an experience written by another tool. To read them as useml runs, see
+  `useml exp import` (`useml docs exp`, "Runs made elsewhere"): they are adopted under
+  `legacy/`, left where and as they are.
 
 Every file it changes is first copied to `<file>.useml-backup-<date>`. Running it twice
 adds nothing the second time.

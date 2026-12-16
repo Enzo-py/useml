@@ -38,6 +38,10 @@ from pathlib import Path
 
 from .. import paths
 from ._registry import Registry
+from .._log import logger
+from ..errors import DownloadError, UsageError
+
+log = logger("hub.fetch")
 
 _REGISTRY: Registry | None = None
 
@@ -73,7 +77,7 @@ def parse_hf(uri: str) -> HubURI:
         repo_type = {"datasets": "dataset", "spaces": "space", "models": "model"}[parts[0]]
         parts = parts[1:]
     if len(parts) < 2 or not parts[0] or not parts[1]:
-        raise ValueError(f"{uri!r}: expected hf://[datasets/]<org>/<name>[@rev][/<file>]")
+        raise UsageError(f"{uri!r}: expected hf://[datasets/]<org>/<name>[@rev][/<file>]")
     name, _, revision = parts[1].partition("@")
     filename = "/".join(parts[2:]) or None
     return HubURI(repo_type, f"{parts[0]}/{name}", revision or None, filename)
@@ -135,7 +139,8 @@ def _get_hf(uri: str, *, allow=None, ignore=None, refresh: bool, dest) -> Path:
     if not refresh:
         try:
             return Path(fetch(True))
-        except Exception:
+        except Exception as error:
+            log.debug("_get_hf: %s: %s", type(error).__name__, error)
             pass                                 # not (completely) on disk: go online
     with hub_errors_explained(uri):
         return Path(fetch(False))
@@ -211,13 +216,13 @@ def _get_gdrive(identifier: str, *, folder: bool, destination: Path) -> Path:
         written = gdown.download(id=identifier, output=str(destination) + os.sep,
                                  quiet=False)
     except Exception as error:
-        raise RuntimeError(
+        raise DownloadError(
             f"Google Drive download of {identifier} failed: {error}\n"
             "Drive rate-limits automated downloads after repeated access. Wait ~24 h, or "
             f"download it by hand and place it under {destination}, then call "
             f"useml.hub.adopt(<uri>, <path>).") from error
     if written is None:
-        raise RuntimeError(f"Google Drive refused {identifier} (rate limit or permissions)")
+        raise DownloadError(f"Google Drive refused {identifier} (rate limit or permissions)")
     return Path(written)
 
 
@@ -240,7 +245,7 @@ def extract(archive, destination=None) -> Path:
             for member in bundle.namelist():
                 if root not in (root / member).resolve().parents and \
                         (root / member).resolve() != root:
-                    raise ValueError(f"{archive}: member {member!r} escapes the destination")
+                    raise UsageError(f"{archive}: member {member!r} escapes the destination")
             bundle.extractall(staging)
     elif tarfile.is_tarfile(archive):
         with tarfile.open(archive) as bundle:
@@ -249,11 +254,11 @@ def extract(archive, destination=None) -> Path:
             else:                                          # pragma: no cover - old Python
                 for member in bundle.getmembers():
                     if root not in (root / member.name).resolve().parents:
-                        raise ValueError(f"{archive}: member {member.name!r} escapes")
+                        raise UsageError(f"{archive}: member {member.name!r} escapes")
                 bundle.extractall(staging)
     else:
         shutil.rmtree(staging)
-        raise ValueError(f"{archive}: not a zip or tar archive")
+        raise UsageError(f"{archive}: not a zip or tar archive")
     shutil.rmtree(destination, ignore_errors=True)
     os.replace(staging, destination)
     marker.touch()
@@ -299,7 +304,7 @@ def get(uri: str, *, dest=None, allow=None, ignore=None, extract_archive: bool =
         path = _get_gdrive(identifier, folder=scheme == "gdrive-folder",
                            destination=destination)
     else:
-        raise ValueError(f"{uri!r}: unknown scheme; use hf://, http(s)://, gdrive:// or "
+        raise UsageError(f"{uri!r}: unknown scheme; use hf://, http(s)://, gdrive:// or "
                          f"gdrive-folder://")
     if extract_archive:
         path = extract(path)

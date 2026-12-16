@@ -132,6 +132,10 @@ becomes on the way. It is one of the main things useml is for: do it well. Full 
   changes). After a change that matters, raise `revision=` on the experience or on the
   step (kept in the code), or run `useml exp rerun <name> [step]` once; never rename the
   experience or delete its folders for that.
+- **A number computed in a notebook is recorded, not copied by hand**:
+  `exp.record("name", results={...}, factors={...})` keeps it as a run. Outputs of a
+  former system are read with `exp.adopt(folder)` (or `useml exp import`), never copied
+  into a useml experience by hand; a config reads them with `{exp: "legacy/x/model"}`.
 - **The `with exp.experience(...)` block runs nothing.** Do not use a step's result inside
   the block (no `if result > x:`); read results after the run with `exp.get(...)`.
 - **Process datasets with `useml.data`, outside experiences**, give them a name

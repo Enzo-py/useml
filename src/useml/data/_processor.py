@@ -31,6 +31,7 @@ import inspect
 from dataclasses import dataclass, field
 
 from ._keys import fingerprint
+from ..errors import NotFoundError, UsageError
 
 FLOAT_DTYPES = ("float32", "float16", "int8")
 
@@ -51,7 +52,7 @@ class Processor:
         dtypes = self.dtype.values() if isinstance(self.dtype, dict) else [self.dtype]
         for value in dtypes:
             if value not in FLOAT_DTYPES:
-                raise ValueError(f"processor {self.name!r}: dtype {value!r}; use one of "
+                raise UsageError(f"processor {self.name!r}: dtype {value!r}; use one of "
                                  f"{FLOAT_DTYPES} (integer outputs keep their own dtype)")
         signature = inspect.signature(self.target.__init__ if self.is_class else self.target)
         self.defaults = {name: parameter.default for name, parameter in
@@ -148,4 +149,4 @@ def resolve(value) -> Processor:
         if isinstance(target, Processor):
             return target
         raise TypeError(f"{value} is not decorated with @useml.data.processor")
-    raise KeyError(f"unknown processor {value!r}; known: {sorted(_REGISTRY)}")
+    raise NotFoundError(f"unknown processor {value!r}; known: {sorted(_REGISTRY)}")

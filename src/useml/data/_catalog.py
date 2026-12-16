@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 
 import numpy as np
+from ..errors import NotFoundError, UsageError
 
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.@+-]*$")
 
@@ -42,7 +43,7 @@ def names_root() -> Path:
 
 def check_name(name: str) -> str:
     if not _NAME.match(name):
-        raise ValueError(f"name {name!r}: letters, digits and _ . @ + - only")
+        raise UsageError(f"name {name!r}: letters, digits and _ . @ + - only")
     return name
 
 
@@ -69,7 +70,7 @@ def record(name: str) -> dict:
     path = names_root() / f"{check_name(name)}.json"
     if not path.exists():
         known = ", ".join(entry["name"] for entry in ls(measure=False)) or "none"
-        raise KeyError(f"no processed dataset named {name!r}. Known: {known}")
+        raise NotFoundError(f"no processed dataset named {name!r}. Known: {known}")
     return json.loads(path.read_text())
 
 

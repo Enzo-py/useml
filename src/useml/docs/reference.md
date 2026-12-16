@@ -115,7 +115,9 @@ printed lines ([exp.md](exp.md)).
 | `useml data ls` / `tables` / `info <name>` / `jobs` / `follow <job>` / `rm <name> [--table]` | processed datasets |
 | `useml datasets ls` / `info <name> [--split S]` / `prepare <name> [--force]` / `check <name>` | datasets and their drivers |
 | `useml monitor snapshot [--light]` / `serve [--port N]` / `deploy [--space ID] [--no-history]` / `start` / `stop` / `status` | the private dashboard and its agent |
-| `useml project show` / `runs` / `export [--format md\|json]` | this repository's project: methods, datasets, runs |
+| `useml project show` / `runs` / `export [--format md\|json] [--anonymous]` | this project: methods, datasets, runs (`--anonymous`: no names, for a double-blind submission) |
+| `useml project ls` | the projects of this repository (one per `useml.toml`) |
+| `useml project paper [TABLE] [--latex\|--markdown\|--json] [--anonymous] [--results K,…]` | the runs tagged `paper=TABLE`, and the table written back |
 | `useml info code <project> <block> [--against HASH]` | a block declared with `@useml.block`: its versions across runs, its source, a diff |
 | `useml info protocol <project> <protocol>` | a protocol's table: every model at its best run, evaluated alike |
 | `useml info [project <name> [-m M] \| run <ref> [--code] \| exp <machine>:<name> \| machine <m>] [--local] [--json]` | runs, projects, machines in few words; read only ([info.md](info.md)) |
@@ -167,12 +169,16 @@ config.load(name, kind=None, reload=False, overrides=None, **overrides)
 config.load_raw(...); config.describe(name); config.find(hash)
 config.create(name, obj); config.get_config(obj); config.diff(a, b)
 config.use(root, packages=[...]); config.register(cls)
+config.catalogue(kinds=None, resolve=False)    # every config, run or not
 
 exp.experience(name, note="", run=True, detach=True, follow=True, gpu=None, method=None, tags=None, revision=None)
 e.step(fn, *args, name=None, revision=None, **kwargs)
 exp.open(name).rerun(step=None)                 # the step and what reads it, again
 exp.get("experience/step"); exp.open(name); exp.ls(); exp.running()
 exp.bundle(name, destination=None, data="auto", checkpoints=False, archive=False)
+exp.record(name, results=None, factors=None, figures=None, step="record", method=None, note="", tags=None, source=None)
+exp.adopt(folder, name=None, outputs=None, config=None, loader=None, results=None, method=None)
+exp.import_legacy(folder=None, prefix="legacy", again=False, dry_run=False); exp.import_store(space, name=None)
 
 @useml.block(name=None, doc=None, outputs=None, methods=None,
              role=None, tools=None, repeat=None, shared=False, example=None, figure=True, hidden=())

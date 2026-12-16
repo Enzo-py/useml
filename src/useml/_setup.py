@@ -30,6 +30,9 @@ import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
+from ._log import logger
+
+log = logger("setup")
 
 SKIPPED_DIRS = {".git", ".venv", "venv", "env", "node_modules", "build", "dist", "__pycache__",
                 "site-packages", ".cache", ".pytest_cache", ".ruff_cache", ".mypy_cache",
@@ -433,26 +436,26 @@ def _folder_checks(add) -> None:
         from . import store as stores
 
         folders.append(("cache store", "store.root", stores.default_root()))
-    except Exception:                                        # noqa: BLE001
-        pass
+    except Exception as error:                                        # noqa: BLE001
+        add("warn", "folders", f"cannot locate the cache store folder: {type(error).__name__}: {error}")
     try:
         from .data._catalog import data_root
 
         folders.append(("processed data", "data.root", data_root()))
-    except Exception:                                        # noqa: BLE001
-        pass
+    except Exception as error:                                        # noqa: BLE001
+        add("warn", "folders", f"cannot locate the processed data folder: {type(error).__name__}: {error}")
     try:
         from . import datasets
 
         folders.append(("datasets", "datasets.root", datasets.root()))
-    except Exception:                                        # noqa: BLE001
-        pass
+    except Exception as error:                                        # noqa: BLE001
+        add("warn", "folders", f"cannot locate the datasets folder: {type(error).__name__}: {error}")
     try:
         from . import exp
 
         folders.append(("experiences", "exp.root", exp.root()))
-    except Exception:                                        # noqa: BLE001
-        pass
+    except Exception as error:                                        # noqa: BLE001
+        add("warn", "folders", f"cannot locate the experiences folder: {type(error).__name__}: {error}")
     if not root:
         add("warn", "folders", "no cache root: library caches stay in their default places "
             "(often the home folder)", "useml settings set root /path/on/a/big/disk")
@@ -600,8 +603,8 @@ def checks(*, measure: bool = False) -> list[dict]:
         warning = logout_kills_processes()
         if warning:
             add("fail", "system", warning, "loginctl enable-linger $USER")
-    except Exception:                                        # noqa: BLE001
-        pass
+    except Exception as error:                                        # noqa: BLE001
+        log.debug("checks: %s: %s", type(error).__name__, error)
     try:
         from . import _skill
 
@@ -612,8 +615,8 @@ def checks(*, measure: bool = False) -> list[dict]:
             else:
                 add("warn", "skill", f"AI skill ({copy['scope']}) {copy['path']}: older than this "
                     "useml", "useml skill install" + (" --user" if user else ""))
-    except Exception:                                        # noqa: BLE001
-        pass
+    except Exception as error:                                        # noqa: BLE001
+        log.debug("checks: %s: %s", type(error).__name__, error)
     order = {area: index for index, area in enumerate(AREAS)}
     return sorted(out, key=lambda c: order.get(c["area"], len(order)))
 

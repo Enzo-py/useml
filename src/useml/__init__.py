@@ -24,12 +24,16 @@ except PackageNotFoundError:            # pragma: no cover - source checkout
     __version__ = "dev"
 
 from . import paths, hub, store
+from .errors import UsemlError
+from ._log import debug_from_environment as _debug_from_environment
+
+_debug_from_environment()
 
 if _os.environ.get("USEML_NO_AUTO", "").strip() not in ("1", "true", "yes"):
     paths.apply()
     hub.apply_configured_policy()
 
-__all__ = ["paths", "hub", "store", "block", "example", "figure", "data", "datasets", "config", "exp", "monitor", "__version__"]
+__all__ = ["UsemlError", "errors", "paths", "hub", "store", "block", "example", "figure", "data", "datasets", "config", "exp", "monitor", "__version__"]
 
 
 def __getattr__(name):

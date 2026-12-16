@@ -20,10 +20,7 @@ import importlib
 import inspect
 import json
 from pathlib import Path
-
-
-class RefError(ValueError):
-    """An argument or a step an experience cannot describe."""
+from ..errors import RefError  # noqa: F401 - raised here, defined there
 
 
 class StepRef:
@@ -183,8 +180,12 @@ def set_origin(value, origin: dict) -> None:
     """Remember which experience step `value` was loaded from."""
     import weakref
 
+    import warnings
+
     try:
-        value._useml_origin = origin
+        with warnings.catch_warnings():      # pandas warns that it is not a column: it is not
+            warnings.simplefilter("ignore", UserWarning)
+            value._useml_origin = origin
         return
     except (AttributeError, TypeError):
         pass

@@ -22,6 +22,7 @@ from pathlib import Path
 from ._agent import Agent, agent_pid, dashboard_url, resend, space_url, start, stop
 from ._share import DEFAULT_SHARE, GROUPS, Masker, default_alias, settings
 from ._snapshot import snapshot
+from ..errors import MonitorError
 
 SPACE_FILES = ("app.py", "index.html", "Dockerfile", "README.md")
 
@@ -43,6 +44,8 @@ def space_operations() -> list:
     folder = space_folder()
     operations = [CommitOperationAdd(path_in_repo=name, path_or_fileobj=str(folder / name))
                   for name in SPACE_FILES]
+    operations += [CommitOperationAdd(path_in_repo=f"static/{path.name}", path_or_fileobj=str(path))
+                   for path in sorted((folder / "static").iterdir()) if path.is_file()]
     operations += [CommitOperationAdd(path_in_repo=f"docs/{path.name}",
                                       path_or_fileobj=str(path))
                    for path in sorted(docs_folder().glob("*.md"))]
@@ -109,14 +112,14 @@ def deploy(space: str | None = None, *, history: bool = True) -> dict:
                     exist_ok=True)
     info = api.space_info(repo_id)
     if not getattr(info, "private", False):
-        raise RuntimeError(f"{repo_id} exists and is PUBLIC: refusing to deploy a dashboard "
+        raise MonitorError(f"{repo_id} exists and is PUBLIC: refusing to deploy a dashboard "
                            f"there. Make it private, or choose another name.")
     operations = space_operations()
     sent = {op.path_in_repo for op in operations}
     from huggingface_hub import CommitOperationDelete
     operations += [CommitOperationDelete(path_in_repo=path)            # a page removed since
                    for path in api.list_repo_files(repo_id, repo_type="space")
-                   if path.startswith("docs/") and path not in sent]
+                   if path.startswith(("docs/", "static/")) and path not in sent]
     api.create_commit(repo_id, repo_type="space", operations=operations,
                       commit_message="useml monitor dashboard")
     recorded = _record_space(repo_id)
@@ -126,7 +129,7 @@ def deploy(space: str | None = None, *, history: bool = True) -> dict:
         dataset = f"{repo_id}-history"
         api.create_repo(dataset, repo_type="dataset", private=True, exist_ok=True)
         if not getattr(api.dataset_info(dataset), "private", False):
-            raise RuntimeError(f"{dataset} exists and is PUBLIC: refusing to keep run "
+            raise MonitorError(f"{dataset} exists and is PUBLIC: refusing to keep run "
                                f"records there. Make it private, or deploy with "
                                f"--no-history.")
         api.add_space_variable(repo_id, "USEML_HISTORY_REPO", dataset)

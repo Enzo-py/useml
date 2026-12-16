@@ -26,6 +26,9 @@ from pathlib import Path
 
 from ._config import Config, ordered
 from ._types import ConfigError
+from .._log import logger
+
+log = logger("config.write")
 
 _ABSENT = object()
 
@@ -120,7 +123,8 @@ def _machine_value(value) -> bool:
 def _equal(a, b) -> bool:
     try:
         return bool(a == b) and type(a) is type(b)
-    except Exception:                                            # noqa: BLE001
+    except Exception as error:                                            # noqa: BLE001
+        log.debug("_equal: %s: %s", type(error).__name__, error)
         return False
 
 

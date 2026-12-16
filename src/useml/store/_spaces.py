@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from ..errors import UsageError
 
 COSTS = ("cheap", "expensive", "precious")
 _NAME = re.compile(r"^[a-z0-9_][a-z0-9_.-]*(/[a-z0-9_][a-z0-9_.-]*)+$")
@@ -27,10 +28,10 @@ class Space:
 
     def __post_init__(self) -> None:
         if not _NAME.match(self.name):
-            raise ValueError(f"space name {self.name!r}: expected '<family>/<name>' in lower "
+            raise UsageError(f"space name {self.name!r}: expected '<family>/<name>' in lower "
                              f"case, e.g. 'results/scores'")
         if self.cost not in COSTS:
-            raise ValueError(f"space {self.name!r}: cost must be one of {COSTS}")
+            raise UsageError(f"space {self.name!r}: cost must be one of {COSTS}")
 
     @property
     def family(self) -> str:
@@ -52,7 +53,7 @@ def parse_size(value) -> int:
         return int(value)
     match = re.fullmatch(r"\s*([0-9.]+)\s*([a-zA-Z]*)\s*", str(value))
     if not match or match.group(2).upper() not in _UNITS:
-        raise ValueError(f"cannot read the size {value!r}; write e.g. '450GB'")
+        raise UsageError(f"cannot read the size {value!r}; write e.g. '450GB'")
     return int(float(match.group(1)) * _UNITS[match.group(2).upper()])
 
 

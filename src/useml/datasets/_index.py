@@ -21,6 +21,7 @@ from pathlib import Path
 import numpy as np
 
 from .. import _progress
+from ..errors import NotFoundError
 
 
 def index_folder(root: Path) -> Path:
@@ -88,7 +89,7 @@ class Index:
         path = self.folder / f"split-{name}.npy"
         if not path.exists():
             known = ", ".join(self.meta["splits"]) or "none"
-            raise KeyError(f"no split {name!r}; splits: {known}")
+            raise NotFoundError(f"no split {name!r}; splits: {known}")
         return np.load(path)
 
     def _handle(self):

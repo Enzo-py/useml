@@ -17,6 +17,7 @@ from pathlib import Path
 
 from .. import paths
 from ._registry import disk_size
+from ..errors import UsageError
 
 
 @dataclass(frozen=True)
@@ -94,10 +95,10 @@ def move(path, *, apply: bool = False) -> dict:
     path = Path(path).expanduser()
     cache = next((c for c in candidates() if c.path == path), None)
     if cache is None:
-        raise ValueError(f"{path} is not a known cache location")
+        raise UsageError(f"{path} is not a known cache location")
     target = target_of(cache)
     if target is None:
-        raise ValueError(f"{path}: no root configured, or no variable redirects this cache")
+        raise UsageError(f"{path}: no root configured, or no variable redirects this cache")
     if target.resolve() == path.resolve():
         return {"source": str(path), "target": str(target), "moved": [], "conflicts": [],
                 "applied": False}

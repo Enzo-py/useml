@@ -32,6 +32,9 @@ from pathlib import Path
 
 from . import _outputs
 from ._refs import code_hash, rebuild, resolve_function
+from .._log import logger, read_json
+
+log = logger("exp")
 
 RUNNING, DONE, FAILED, DIED, STOPPED, NEW = "running", "done", "failed", "died", "stopped", "new"
 
@@ -80,18 +83,14 @@ def write_state(folder: Path, **fields) -> None:
 
 
 def read_state(folder: Path) -> dict:
-    try:
-        return json.loads((folder / "state.json").read_text())
-    except (OSError, ValueError):
-        return {}
+    state = read_json(folder / "state.json", {}, meaning="the experience is shown as new")
+    return state if isinstance(state, dict) else {}
 
 
 def is_done(folder: Path, step: str, fingerprint: str) -> bool:
-    try:
-        return json.loads((folder / "steps" / step / "done.json").read_text()) \
-            .get("fingerprint") == fingerprint
-    except (OSError, ValueError):
-        return False
+    done = read_json(folder / "steps" / step / "done.json", {},
+                     meaning="the step is treated as not done and will run again")
+    return isinstance(done, dict) and done.get("fingerprint") == fingerprint
 
 
 class Checkpointer:
@@ -104,10 +103,9 @@ class Checkpointer:
         self.keep_last = int(keep_last)
 
     def index(self) -> list:
-        try:
-            return json.loads((self.folder / "index.json").read_text())
-        except (OSError, ValueError):
-            return []
+        found = read_json(self.folder / "index.json", [],
+                          meaning="its checkpoints are not listed: resume and best() ignore them")
+        return found if isinstance(found, list) else []
 
     def save(self, state: dict, *, step: int, metrics: dict | None = None) -> Path:
         import torch
@@ -210,11 +208,10 @@ def _set_aside_if_stale(step_dir: Path, fingerprint: str) -> Path | None:
         return None
     previous = None
     for name in ("started.json", "done.json"):
-        try:
-            previous = json.loads((step_dir / name).read_text()).get("fingerprint")
+        found = read_json(step_dir / name, None, meaning="the folder is set aside")
+        if isinstance(found, dict):
+            previous = found.get("fingerprint")
             break
-        except (OSError, ValueError):
-            continue
     if previous is None or previous == fingerprint:
         return None
     return set_aside(step_dir)
@@ -226,7 +223,8 @@ def _changed_hint(folder: Path, spec: dict, step: dict) -> str:
         done = json.loads((folder / "steps" / step["name"] / "done.json").read_text())
         function = resolve_function(step["function"])
         current = code_hash(getattr(function, "target", function))
-    except Exception:                                              # noqa: BLE001 - only a hint
+    except Exception as error:                                     # noqa: BLE001 - only a hint
+        log.debug("no hint for %s: %s", step["name"], error)
         return ""
     if not done.get("code") or not current or current == done["code"]:
         return ""
@@ -245,6 +243,15 @@ def set_aside(step_dir: Path) -> Path:
         stale = step_dir.with_name(f"{step_dir.name}.stale-{stamp}-{suffix}")
     step_dir.rename(stale)
     return stale
+
+
+def _commit(folder: Path) -> str | None:
+    """The commit of the code this run started from (its `code/<launch>/code.json`)."""
+    snapshot = read_state(folder).get("code")
+    found = read_json(folder / "code" / snapshot / "code.json", None) if snapshot else None
+    git = (found or {}).get("git") if isinstance(found, dict) else None
+    commit = (git or {}).get("commit") if isinstance(git, dict) else None
+    return str(commit)[:10] if commit else None
 
 
 def execute(folder) -> None:
@@ -310,9 +317,15 @@ def execute(folder) -> None:
             from ._blocks import note_output, recording
             from ._capture import Capture
 
-            with recording(step_dir), Capture(folder, name, context=context):  # blocks, tqdm, metrics
-                value = function(*args, **kwargs)
-                note_output(value)
+            from ..store import _provenance
+
+            _provenance.begin(spec.get("name", folder.name), name, _commit(folder))
+            try:
+                with recording(step_dir), Capture(folder, name, context=context):  # blocks, tqdm, metrics
+                    value = function(*args, **kwargs)
+                    note_output(value)
+            finally:
+                cached = _provenance.end()               # values read from the store, and whence
             from ._architecture import capture as capture_architecture
 
             capture_architecture(value, step_dir)                # a model's blocks, if any
@@ -322,7 +335,8 @@ def execute(folder) -> None:
             (step_dir / "done.json").write_text(json.dumps(
                 {"fingerprint": fingerprint, "seconds": seconds, "finished": time.time(),
                  "output": meta, "code": current,
-                 "snapshot": read_state(folder).get("code")}, indent=1))
+                 "snapshot": read_state(folder).get("code"),
+                 **({"cached": cached} if cached else {})}, indent=1))
             print(f"[experience] {name}: done in {seconds:.0f}s ({meta['kind']})", flush=True)
             done_steps.append(name)
             write_state(folder, steps_done=done_steps, step=None, step_progress=None)

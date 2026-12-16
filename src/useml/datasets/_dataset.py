@@ -20,6 +20,7 @@ import numpy as np
 from .. import _progress
 from ..data._keys import text_key
 from ..data._sources import Source
+from ..errors import NotFoundError, UsageError
 
 
 class Dataset(Source):
@@ -82,7 +83,7 @@ class Dataset(Source):
 
     def split(self, name: str) -> "Dataset":
         if self.split_name or self.label:
-            raise ValueError("split() applies to a whole dataset")
+            raise UsageError("split() applies to a whole dataset")
         return self._with(positions=self.index.split(name), split=name)
 
     def filter(self, predicate, *, name: str | None = None) -> "Dataset":
@@ -99,7 +100,7 @@ class Dataset(Source):
     def field(self, name: str) -> "Dataset":
         """The values of one field (a path field gives Paths): what a processor reads."""
         if name not in self.fields:
-            raise KeyError(f"{self.name}: no field {name!r}; fields: {', '.join(self.fields)}")
+            raise NotFoundError(f"{self.name}: no field {name!r}; fields: {', '.join(self.fields)}")
         return self._with(field=name)
 
     def records(self) -> "Dataset":

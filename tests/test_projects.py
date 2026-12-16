@@ -146,15 +146,12 @@ def test_agent_records_reach_the_history_once(project, tmp_path, monkeypatch):
     sent = []
 
     def request(method, path, body=None, timeout=0):
-        response = client.request(method, path, content=body,
-                                  headers={"X-Useml-Token": "local-secret",
-                                           "Content-Type": "application/json"})
-        sent.append(json.loads(body) if body else None)
-        return response.json()
-    monkeypatch.setattr(agent, "_request", request)
+        sent.append(body)
+        return client.request(method, path, json=body, headers={"X-Useml-Token": "local-secret"}).json()
+    monkeypatch.setattr(agent.link, "request", request)
     agent.push(full=True)
-    assert len(sent[0]["records"]) == 1 and sent[0]["snapshot"]["projects"][0]["focus"] == "wide"
-    assert sent[0]["snapshot"]["experiences"][0]["method"] == "baseline"
+    assert len(sent[0]["records"]) == 1 and sent[0]["whole"]["projects"][0]["focus"] == "wide"
+    assert next(iter(sent[0]["whole"]["experiences"].values()))["method"] == "baseline"
     kept = list(history.glob("projects/robust-vision/runs/*.json"))
     assert len(kept) == 1 and (history / "projects/robust-vision/project.json").exists()
     agent.push(full=False)
@@ -449,10 +446,9 @@ def _history_app(tmp_path, monkeypatch):
     sent = []
 
     def request(method, path, body=None, timeout=0):
-        sent.append(json.loads(body) if body else None)
-        return client.request(method, path, content=body, headers={
-            "X-Useml-Token": "local-secret", "Content-Type": "application/json"}).json()
-    monkeypatch.setattr(agent, "_request", request)
+        sent.append(body)
+        return client.request(method, path, json=body, headers={"X-Useml-Token": "local-secret"}).json()
+    monkeypatch.setattr(agent.link, "request", request)
     return module, client, agent, sent
 
 
@@ -562,6 +558,7 @@ def test_library_classes_have_no_source():
 
     assert own_source(collections.OrderedDict) is None              # the standard library
     assert own_source(pytest.fixture.__class__) is None
+    pytest.importorskip("torch")
     assert own_source(steps.TinyNet)[0].startswith("class TinyNet")
 
 
@@ -648,7 +645,7 @@ def test_dataset_cards_come_from_drivers_with_real_examples(project, tmp_path, m
     assert "examples" not in settings()["share"]
     module, client, agent, sent = _history_app(tmp_path, monkeypatch)
     agent.push(full=True)                                           # off: the card, not the records
-    declaration = sent[-1]["snapshot"]["projects"][0]
+    declaration = sent[-1]["whole"]["projects"][0]
     hashes = declaration["cards"]["shapes"]["examples"]
     assert len(hashes) == 3 and declaration["cards"]["shapes"]["title"] == "Shapes"
     assert "examples" not in sent[-1] and not (tmp_path / "history" / "examples").exists()

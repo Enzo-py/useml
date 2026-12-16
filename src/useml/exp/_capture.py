@@ -28,6 +28,9 @@ import sys
 import threading
 import time
 from pathlib import Path
+from .._log import logger
+
+log = logger("exp.capture")
 
 PAIR = re.compile(r"(?<![\w.])([A-Za-z][\w./-]{0,40}?)\s*([=:])\s*(-?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)(?![\w.])")
 X_KEYS = ("global_step", "step", "iteration", "iter", "epoch")
@@ -127,8 +130,8 @@ class Capture:
 
         try:
             write_progress(self.folder, int(bar.n), int(total), str(getattr(bar, "desc", "") or "")[:60])
-        except Exception:                                    # noqa: BLE001 - never break a run
-            pass
+        except Exception as error:                                    # noqa: BLE001 - never break a run
+            log.debug("progress: %s: %s", type(error).__name__, error)
 
     # ── tqdm ─────────────────────────────────────────────────────────────────
 
@@ -273,8 +276,8 @@ class _Watcher:
                 self._emit(line.rsplit("\r", 1)[-1])
             if len(self._buffer) > 65536:
                 self._buffer = self._buffer.rsplit("\r", 1)[-1][-4096:]
-        except Exception:                                    # noqa: BLE001 - never break output
-            pass
+        except Exception as error:                                    # noqa: BLE001 - never break output
+            log.debug("write: %s: %s", type(error).__name__, error)
         return written
 
     def _emit(self, line: str) -> None:

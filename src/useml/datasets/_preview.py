@@ -28,6 +28,9 @@ import base64
 import io
 import json
 from pathlib import Path
+from .._log import logger
+
+log = logger("datasets.preview")
 
 THUMBNAIL = 320
 MAX_TEXT = 600
@@ -60,7 +63,8 @@ def _thumbnail(image) -> dict | None:
             return None
         return {"kind": "image", "size": size,
                 "data": "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode()}
-    except Exception:                                          # noqa: BLE001 - any odd file
+    except Exception as error:                                          # noqa: BLE001 - any odd file
+        log.debug("_thumbnail: %s: %s", type(error).__name__, error)
         return None
 
 
@@ -98,7 +102,8 @@ def _picture(value):
             low, high = float(np.nanmin(array)), float(np.nanmax(array))
             array = ((array - low) / (high - low or 1.0) * 255).clip(0, 255).astype("uint8")
         return array
-    except Exception:                                          # noqa: BLE001 - not a picture
+    except Exception as error:                                          # noqa: BLE001 - not a picture
+        log.debug("_picture: %s: %s", type(error).__name__, error)
         return None
 
 

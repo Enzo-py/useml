@@ -6,14 +6,12 @@ import re
 import shlex
 import subprocess
 import sys
-import textwrap
-from pathlib import Path
 
 import pytest
 
 from useml import cli
 
-DOCS = Path(cli.__file__).resolve().parent / "docs"
+DOCS = cli.docs_folder()
 GUIDES = sorted(DOCS.glob("*.md"))
 
 

@@ -31,6 +31,7 @@ from pathlib import Path
 from .. import _progress
 from . import _catalog
 from ._keys import fingerprint
+from ..errors import DataError, NotFoundError, UsageError
 
 RUNNING, DONE, FAILED, DIED = "running", "done", "failed", "died"
 
@@ -124,7 +125,7 @@ class Job:
         """The lazy view, once the job is done."""
         status = self.status
         if status != DONE:
-            raise RuntimeError(f"job {self.id} is {status}" + (
+            raise DataError(f"job {self.id} is {status}" + (
                 f":\n{self.state.get('error') or self.log()}" if status in (FAILED, DIED)
                 else "; job.follow() waits for it"))
         name = self.spec.get("name")
@@ -146,12 +147,12 @@ class Job:
 def submit(source, processor, params: dict, *, name=None, batch_size=None) -> Job:
     target = processor.import_path
     if target is None:
-        raise ValueError(f"processor {processor.name!r} is defined in a notebook or a "
+        raise UsageError(f"processor {processor.name!r} is defined in a notebook or a "
                          f"script's __main__: a detached job cannot import it. Move it "
                          f"into a module, or run without detach=True.")
     source_spec = source.spec()
     if source_spec is None:
-        raise ValueError("this source holds Python objects another process cannot rebuild: "
+        raise UsageError("this source holds Python objects another process cannot rebuild: "
                          "use useml.data.images(...), texts(...) or source('module:function',"
                          " ...) to detach, or run without detach=True.")
     spec = {"processor": target, "params": params, "source": source_spec, "name": name,
@@ -190,7 +191,7 @@ def job(identifier: str) -> Job:
     matches = [candidate for candidate in jobs() if candidate.id.startswith(identifier)
                or identifier in candidate.id]
     if not matches:
-        raise KeyError(f"no job matches {identifier!r}")
+        raise NotFoundError(f"no job matches {identifier!r}")
     return matches[0]
 
 

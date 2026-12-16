@@ -241,7 +241,6 @@ def test_resend_lets_the_dashboard_replace_a_record(project, monkeypatch):
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
     from useml import monitor
-    from useml.monitor import _agent
 
     history = Path(os.environ["USEML_ROOT"]) / "history"
     monkeypatch.setenv("USEML_HISTORY_DIR", str(history))
@@ -253,9 +252,8 @@ def test_resend_lets_the_dashboard_replace_a_record(project, monkeypatch):
     spec.loader.exec_module(module)
     client = TestClient(module.app)
     agent = monitor.Agent(url="http://testserver", token="local-secret")
-    monkeypatch.setattr(agent, "_request", lambda method, path, body=None, timeout=0: client.request(
-        method, path, content=body, headers={"X-Useml-Token": "local-secret",
-                                             "Content-Type": "application/json"}).json())
+    monkeypatch.setattr(agent.link, "request", lambda method, path, body=None, timeout=0: client.request(
+        method, path, json=body, headers={"X-Useml-Token": "local-secret"}).json())
     agent.push(full=True)
     kept = len(agent.sent)
     assert kept == 4
@@ -327,7 +325,7 @@ def test_records_say_what_each_step_reads(project):
 def test_schema_shows_steps_components_and_what_varies(project):
     for lr in (0.1, 0.01):
         with exp.experience(f"wide/v3/lr{lr}", detach=False) as e:
-            trained = e.step(steps.train_with_metrics, 5, name="train")
+            e.step(steps.train_with_metrics, 5, name="train")
             e.step(steps.summary, [lr, 1.0], label="fixed", name="report")
     text = info.project(info.Local(), "robust-vision", method="wide", family_name="v3")
     block = text.split("SCHEMA")[1].split("EVOLUTION")[0] if "EVOLUTION" in text else text.split("SCHEMA")[1]
@@ -340,7 +338,7 @@ def test_schema_shows_steps_components_and_what_varies(project):
 # ── a model's blocks ─────────────────────────────────────────────────────────
 
 def test_architecture_is_captured_folded_and_compared(project):
-    torch = pytest.importorskip("torch")
+    pytest.importorskip("torch")
     from useml.exp import _architecture
 
     for depth, norm in ((2, False), (4, True)):

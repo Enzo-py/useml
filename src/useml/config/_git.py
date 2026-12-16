@@ -3,13 +3,17 @@ from __future__ import annotations
 
 import subprocess
 from pathlib import Path
+from .._log import logger
+
+log = logger("config.git")
 
 
 def git(*args, cwd=None) -> str:
     try:
         return subprocess.run(("git", *args), cwd=cwd, capture_output=True, text=True,
                               timeout=30, check=True).stdout.strip()
-    except Exception:                             # noqa: BLE001 - no git, no repository
+    except (OSError, subprocess.SubprocessError) as error:       # no git, no repository
+        log.debug("git %s: %s", " ".join(args), error)
         return ""
 
 
@@ -70,7 +74,8 @@ def find(library, config_hash: str, kind: str | None = None) -> list[dict]:
                                     path=folder / file, type=str(raw.get(TYPE, "")),
                                     kwargs={k: v for k, v in raw.items() if k not in (META, TYPE)},
                                     meta=raw.get(META) or {})
-                except Exception:                 # noqa: BLE001 - unreadable version
+                except Exception as error:                 # noqa: BLE001 - unreadable version
+                    log.debug("find: %s: %s", type(error).__name__, error)
                     continue
                 if config.hash != target:
                     continue

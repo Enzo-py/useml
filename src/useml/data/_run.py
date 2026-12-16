@@ -32,10 +32,8 @@ from ._processor import Processor, resolve
 from ._sources import Source, as_source
 from ._table import FLOAT_STORED, Table
 from ._view import Processed
-
-
-class BudgetError(RuntimeError):
-    """Writing this table would exceed the free disk or the `[data] max_size` budget."""
+from ..errors import BudgetError  # noqa: F401 - raised here, defined there
+from ..errors import UsageError
 
 
 def table_for(processor: Processor, params: dict) -> Table:
@@ -88,7 +86,7 @@ def run(source: Source, processor: Processor, params: dict, *, name=None, batch_
     elif callback is not None:
         callback(0, 0)
     if not table.exists():
-        raise ValueError(f"{source.name} is empty: nothing to process")
+        raise UsageError(f"{source.name} is empty: nothing to process")
     if table.manifest.get("code") and table.manifest["code"] != processor.code_hash():
         warnings.warn(f"processor {processor.name!r} version {processor.version!r}: its code "
                       f"changed since this table was built. If what it computes changed, "
@@ -111,7 +109,7 @@ def _as_outputs(value, expected: int) -> dict:
                 else array.detach().cpu().numpy()
         array = np.asarray(array)
         if array.ndim == 0 or len(array) != expected:
-            raise ValueError(f"output {name!r}: {len(array) if array.ndim else 'a scalar'} "
+            raise UsageError(f"output {name!r}: {len(array) if array.ndim else 'a scalar'} "
                              f"rows for a batch of {expected}: return one row per item")
         out[name] = array
     return out
@@ -230,11 +228,11 @@ def _check_shapes(table, outputs) -> None:
     for name, array in outputs.items():
         spec = table.outputs.get(name)
         if spec is None:
-            raise ValueError(f"output {name!r} is not in this table ({list(table.outputs)})")
+            raise UsageError(f"output {name!r} is not in this table ({list(table.outputs)})")
         if list(array.shape[1:]) != spec["shape"]:
-            raise ValueError(f"output {name!r}: rows of shape {tuple(array.shape[1:])}, the "
+            raise UsageError(f"output {name!r}: rows of shape {tuple(array.shape[1:])}, the "
                              f"table holds {tuple(spec['shape'])}. Fixed-size rows only: pad, "
                              f"pool, or change a parameter (another table).")
         if (array.dtype.kind == "f") != (spec["stored"] in FLOAT_STORED):
-            raise ValueError(f"output {name!r}: dtype {array.dtype} does not match the "
+            raise UsageError(f"output {name!r}: dtype {array.dtype} does not match the "
                              f"table's {spec['stored']}")

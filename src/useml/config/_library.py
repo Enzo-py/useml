@@ -1,13 +1,21 @@
 """A config library: a folder of YAML files per kind, a namespace of types, a memo.
 
 ONE FILE DESCRIBES A TREE OF CONSTRUCTORS. A node is a scalar, a list, a mapping, or
-`{type: Name, **kwargs}` — built recursively — or `{ref: other_config, **overrides}`.
+`{type: Name, **kwargs}` — built recursively — or `{ref: other_config, **overrides}`, or
+`{exp: "experience/step"}` — the output of an experience (`useml.exp.get`): a trained
+encoder, an adopted checkpoint.
 
     meta:
       display_name: "ResNet-50 (fine-tuned)"
     type: Classifier
     clip: {ref: clip_l}
     head: {type: LinearHead, dropout: 0.1}
+    calls:                                   # methods called once built, in this order
+      use_edge_model: {exp: "legacy/reb-edges-v7/model"}
+
+`calls:` (on the root or on any `type:` node) calls methods of the built object: a value
+that is a node or a scalar is the one argument, a list the positional arguments, a
+mapping of plain settings the keyword arguments, null none.
 
 WHAT IS LEFT OUT STAYS AT ITS DEFAULT: a three-line file works, one writes only what
 differs. WHAT IS MISSPELLED RAISES, with the closest name: `alpha_fuqw` never silently
@@ -25,8 +33,16 @@ from pathlib import Path
 
 from ._config import META, TYPE, Config, expand_dotted, merge
 from ._types import ConfigError, Namespace, instantiate, parameters
+from .._log import logger
 
-DEFAULT_META_FIELDS = ("display_name", "short_name", "note", "cite", "tags")
+log = logger("config.library")
+
+#: `meta:` fields: how a config is shown and cited, and its card (what it is: a role such
+#: as "ours" or "baseline", its paper, page and licence). None of them is in the hash.
+DEFAULT_META_FIELDS = ("display_name", "short_name", "note", "cite", "tags",
+                       "description", "role", "paper", "url", "license")
+CALLS = "calls"
+EXP = "exp"
 _SCALARS = (str, int, float, bool)
 _SCALAR_NAMES = {"str", "int", "float", "bool"}
 _MACHINE_PARAMETERS = {"device", "dtype", "torch_dtype"}
@@ -233,8 +249,11 @@ class Library:
 
     def build_node(self, node, *, where: str = ""):
         """A config node → the value given to the parent constructor. A dict with `type:`
-        is BUILT; everything else passes through, recursively."""
+        is BUILT, `{ref:}` loaded, `{exp:}` read from its experience; everything else
+        passes through, recursively."""
         if isinstance(node, dict):
+            if EXP in node:
+                return _experience_output(node, where)
             if "ref" in node:
                 if "type" in node:
                     raise ConfigError(f"{where}a reference cannot also declare `type:`; "
@@ -245,8 +264,8 @@ class Library:
                 return {k: self.build_node(v, where=f"{where}{k}.") for k, v in node.items()}
             cls = self.namespace.resolve(node[TYPE], where=where)
             kwargs = {k: self.build_node(v, where=f"{where}{k}.") for k, v in node.items()
-                      if k != TYPE}
-            return instantiate(cls, kwargs, where=where)
+                      if k not in (TYPE, CALLS)}
+            return self._call(instantiate(cls, kwargs, where=where), node.get(CALLS), where)
         if isinstance(node, (list, tuple)):
             return [self.build_node(v, where=f"{where}[{i}].") for i, v in enumerate(node)]
         return node
@@ -254,9 +273,37 @@ class Library:
     def build_config(self, config: Config):
         where = f"[{config.path}] " if config.path else ""
         cls = self.namespace.resolve(config.type, where=where)
+        effective = config.effective
         kwargs = {k: self.build_node(v, where=f"{where}{k}.")
-                  for k, v in config.effective.items()}
-        return self._attach(instantiate(cls, kwargs, where=where), config)
+                  for k, v in effective.items() if k != CALLS}
+        built = instantiate(cls, kwargs, where=where)
+        return self._attach(self._call(built, effective.get(CALLS), where), config)
+
+    def _call(self, obj, calls, where: str):
+        """`calls:` — methods of the built object, called in order (see the module)."""
+        if calls is None:
+            return obj
+        if not isinstance(calls, dict):
+            raise ConfigError(f"{where}`calls:` must be a mapping {{method: arguments}}.")
+        for method, arguments in calls.items():
+            function = getattr(obj, str(method), None)
+            if not callable(function):
+                public = sorted(n for n in dir(obj) if not n.startswith("_")
+                                and callable(getattr(obj, n, None)))
+                close = difflib.get_close_matches(str(method), public, n=3, cutoff=0.6)
+                hint = f" Did you mean {', '.join(close)}?" if close else ""
+                raise ConfigError(f"{where}calls.{method}: {type(obj).__name__} has no "
+                                  f"method {method!r}.{hint}")
+            here = f"{where}calls.{method}."
+            if arguments is None:
+                function()
+            elif isinstance(arguments, list):
+                function(*[self.build_node(v, where=here) for v in arguments])
+            elif isinstance(arguments, dict) and not ({TYPE, "ref", EXP} & set(arguments)):
+                function(**{k: self.build_node(v, where=here) for k, v in arguments.items()})
+            else:
+                function(self.build_node(arguments, where=here))
+        return obj
 
     def _attach(self, obj, config: Config):
         """The object knows where it comes from (`obj.config`), so it can write its
@@ -284,7 +331,8 @@ class Library:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
                 return canonical(get_config(self, obj, refs=False).kwargs)
-        except Exception:                                        # noqa: BLE001
+        except Exception as error:                                        # noqa: BLE001
+            log.debug("snapshot: %s: %s", type(error).__name__, error)
             return None
 
     def load(self, name: str, kind: str | None = None, *, reload: bool = False,
@@ -340,6 +388,21 @@ class Library:
         from ._write import diff
 
         return diff(self, a, b, build=build)
+
+
+def _experience_output(node: dict, where: str):
+    """`{exp: "experience/step"}` (or `{exp: "experience", step: "model"}`) → the output."""
+    extra = set(node) - {EXP, "step"}
+    if extra:
+        raise ConfigError(f"{where}`exp:` takes only `step:` beside it, not {sorted(extra)}.")
+    from .. import exp
+    from ..errors import UsemlError
+
+    path, step = str(node[EXP]), node.get("step")
+    try:
+        return exp.get(path, step) if step else exp.get(path)
+    except UsemlError as error:
+        raise ConfigError(f"{where}exp: {path}{'/' + step if step else ''}: {error}") from error
 
 
 def _scalar_annotation(annotation) -> bool:

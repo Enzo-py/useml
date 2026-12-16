@@ -29,6 +29,9 @@ import os
 import sys
 import time
 from pathlib import Path
+from .._log import logger
+
+log = logger("datasets.cards")
 
 FILE = Path(".useml") / "cards.json"
 MAX_AGE = 3600              # seconds: an experience refreshes an older file
@@ -59,6 +62,7 @@ def collect(start=None) -> dict:
     try:
         discover(folder)
     except Exception as error:                                  # noqa: BLE001 - a broken package
+        log.debug("collect: %s: %s", type(error).__name__, error)
         return {"_error": {"error": f"driver packages: {type(error).__name__}: {error}"[:300]}}
     names = list(dict.fromkeys([*project.get("datasets", []), *_REGISTRY]))
     out = {}
@@ -105,8 +109,8 @@ def refresh(start=None) -> None:
         if path.exists() and time.time() - path.stat().st_mtime < MAX_AGE:
             return
         write(start)
-    except Exception:                                           # noqa: BLE001 - best effort
-        pass
+    except Exception as error:                                           # noqa: BLE001 - best effort
+        log.debug("refresh: %s: %s", type(error).__name__, error)
 
 
 _read_cache: dict = {}

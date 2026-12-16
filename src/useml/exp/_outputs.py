@@ -6,8 +6,14 @@
     a torch module (no config)           `module.pt` (the whole module, pickled)
     a numpy array / dict of arrays       `output.npz`
     a matplotlib figure                  `output.png` (and a dict of figures: one png each)
+    a pandas DataFrame                   `output.json` ({row: {column: value}}), read back as one
     JSON-able values                     `output.json`
     anything else                        `output.pkl`, with a warning in the log
+
+A FIGURE THAT HOLDS A TABLE (`ax.table(...)`) keeps its numbers: next to `<name>.png`,
+`<name>.table.json` = {"table-<i>": {row: {column: value}}}, read into the run's results
+(`<step>.<name>.table-0.<row>.<column>`) like any JSON output: a table rendered as an image
+is never the only copy of its numbers.
 
 Every loaded object remembers where it comes from (`_useml_origin`): passed to ANOTHER
 experience, it is declared as {"$output": …} and reloaded there, never pickled across.
@@ -19,6 +25,10 @@ import pickle
 from pathlib import Path
 
 from ._refs import recipe as _recipe
+from .._log import logger
+from ..errors import UsageError
+
+log = logger("exp.outputs")
 
 _SAVERS: list = []                 # (predicate, save, load, kind) registered by projects
 
@@ -33,6 +43,56 @@ def _is_figure(value) -> bool:
     return type(value).__name__ == "Figure" and hasattr(value, "savefig")
 
 
+def _number(text: str):
+    """"0.712" → 0.712, "71.2%" → 71.2, "1,024" → 1024; anything else stays text."""
+    cleaned = text.strip().replace(",", "").rstrip("%").strip()
+    try:
+        return float(cleaned) if cleaned else text
+    except ValueError:
+        return text
+
+
+def figure_tables(figure) -> dict:
+    """The tables drawn in a matplotlib figure (`ax.table`): {"table-<i>": {row: {column:
+    value}}}, the row labels (or the row number) as keys, numbers parsed. {} if none."""
+    out: dict = {}
+    for axes in getattr(figure, "axes", []):
+        for table in getattr(axes, "tables", []):
+            cells = {key: cell.get_text().get_text() for key, cell in table.get_celld().items()}
+            if not cells:
+                continue
+            rows = sorted({r for r, _ in cells})
+            columns = sorted({c for _, c in cells if c >= 0})
+            has_header = any(r == 0 for r in rows) and any(
+                not isinstance(_number(cells.get((0, c), "")), float) for c in columns)
+            names = {c: (cells.get((0, c)) if has_header else None) or f"col{c}" for c in columns}
+            grid = {}
+            for r in rows:
+                if has_header and r == 0:
+                    continue
+                label = cells.get((r, -1)) or str(r - (1 if has_header else 0))
+                grid[label] = {names[c]: _number(cells.get((r, c), "")) for c in columns}
+            out[f"table-{len(out)}"] = grid
+    return out
+
+
+def save_figure(figure, path: Path) -> None:
+    """`figure.savefig(path)`, and its tables' numbers in `<stem>.table.json` (see the module)."""
+    figure.savefig(path, bbox_inches="tight", dpi=150)
+    try:
+        tables = figure_tables(figure)
+    except Exception as error:                                     # noqa: BLE001 - the image is saved
+        log.warning("%s: the numbers of its table(s) are not kept (%s)", path.name, error)
+        return
+    if tables:
+        path.with_name(f"{path.stem}.table.json").write_text(json.dumps(tables, indent=1, ensure_ascii=False))
+
+
+def _is_dataframe(value) -> bool:
+    return type(value).__name__ == "DataFrame" and hasattr(value, "to_dict") and \
+        type(value).__module__.split(".")[0] == "pandas"
+
+
 def _is_module(value) -> bool:
     return hasattr(value, "state_dict") and hasattr(value, "load_state_dict") and \
         type(value).__module__.split(".")[0] != "builtins"
@@ -41,7 +101,8 @@ def _is_module(value) -> bool:
 def _config_recipe(value):
     try:
         recipe = _recipe(value, None, where="output")
-    except Exception:                                     # noqa: BLE001
+    except Exception as error:                                     # noqa: BLE001
+        log.debug("_config_recipe: %s: %s", type(error).__name__, error)
         return None
     return recipe if isinstance(recipe, dict) and "$config" in recipe else None
 
@@ -80,8 +141,16 @@ def save(value, folder: Path) -> dict:
     except ImportError:                                     # pragma: no cover
         pass
     if _is_figure(value):
-        value.savefig(folder / "output.png", bbox_inches="tight", dpi=150)
+        save_figure(value, folder / "output.png")
         return {"kind": "figure", "path": "output.png"}
+    if _is_dataframe(value) and value.index.is_unique:
+        try:
+            text = value.to_json(orient="index", indent=1, force_ascii=False)
+        except (TypeError, ValueError):
+            text = None
+        if text is not None:
+            (folder / "output.json").write_text(text)
+            return {"kind": "dataframe"}
     with_figures = _replace_figures(value, folder)
     try:
         text = json.dumps(with_figures, indent=1, ensure_ascii=False)
@@ -99,7 +168,7 @@ def save(value, folder: Path) -> dict:
 def _replace_figures(value, folder: Path, prefix: str = "figure"):
     if _is_figure(value):
         path = folder / f"{prefix}.png"
-        value.savefig(path, bbox_inches="tight", dpi=150)
+        save_figure(value, path)
         return {"$figure": path.name}
     if isinstance(value, dict):
         return {key: _replace_figures(item, folder, f"{prefix}-{key}") for key, item in value.items()}
@@ -116,6 +185,10 @@ def load(folder: Path, meta: dict):
             return loader(folder / "output")
     if kind == "none":
         return None
+    if kind == "adopted":                       # a file of another system (exp.adopt)
+        from ._record import load_adopted
+
+        return load_adopted(meta, folder)
     if kind == "config_module":
         import torch
 
@@ -144,12 +217,16 @@ def load(folder: Path, meta: dict):
         return values["__array__"] if list(values) == ["__array__"] else values
     if kind == "figure":
         return folder / meta["path"]
+    if kind == "dataframe":
+        import pandas as pd
+
+        return pd.read_json(folder / "output.json", orient="index")
     if kind == "json":
         return _restore_figures(json.loads((folder / "output.json").read_text()), folder)
     if kind == "pickle":
         with open(folder / "output.pkl", "rb") as file:
             return pickle.load(file)
-    raise ValueError(f"unknown output kind {kind!r} in {folder}")
+    raise UsageError(f"unknown output kind {kind!r} in {folder}")
 
 
 def _restore_figures(value, folder: Path):
