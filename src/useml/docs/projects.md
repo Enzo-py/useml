@@ -172,9 +172,9 @@ useml project scores check
 | `… @ <pattern>` | the run's name | its parts: `report.metrics.{metric} @ baselines/{benchmark}/{task}/{model}` |
 
 **N models × M benchmarks in one step.** A step that evaluates several models returns
-one report (`{"clip": {"coco": {"auc": 0.85}}, "ours": {...}}`); the pattern
+one report (`{"resnet": {"coco": {"auc": 0.85}}, "ours": {...}}`); the pattern
 `"evaluate.{model}.{benchmark}.{metric}"` makes each model a row of the tables: the run is
-followed by `<run>~clip`, `<run>~ours`, each with its model's scores only, the method of a
+followed by `<run>~resnet`, `<run>~ours`, each with its model's scores only, the method of a
 row being the model when it is a declared method (a baseline), else the run's. No run per
 model is needed.
 
@@ -570,16 +570,16 @@ draws the flow, the settings and which version each run used. As text:
 Tag the runs of a table of the paper with its name, on the experience or the record:
 
 ```python
-exp.experience("eval/vit", tags={"paper": "tab3", "label": "ViT-L", "cite": "dosovitskiy2021image"})
-exp.record("survey/clip", results={...}, tags={"paper": ["tab3", "fig2"], "label": "CLIP"})
+exp.experience("eval/vit", tags={"paper": "tab1", "label": "ViT-L", "cite": "dosovitskiy2021image"})
+exp.record("survey/resnet", results={...}, tags={"paper": ["tab1", "fig2"], "label": "ResNet"})
 ```
 
 ```bash
 useml project paper                       # the tables and their runs
-useml project paper tab3                  # one row per run, its results, and which run it is
-useml project paper tab3 --latex          # booktabs: best in bold, second underlined
-useml project paper tab3 --results eval.auc,eval.f1 --markdown
-useml project paper tab3 --latex --anonymous   # double blind
+useml project paper tab1                  # one row per run, its results, and which run it is
+useml project paper tab1 --latex          # booktabs: best in bold, second underlined
+useml project paper tab1 --results eval.auc,eval.f1 --markdown
+useml project paper tab1 --latex --anonymous   # double blind
 ```
 
 `label` names the row (else the experience's name), `cite` adds `\cite{…}`. The columns

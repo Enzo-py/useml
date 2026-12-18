@@ -448,7 +448,7 @@ def store_read(key: str) -> dict:
 def frame():
     import pandas as pd
 
-    return pd.DataFrame({"mAP": [0.71, 0.64], "F1": [0.68, 0.62]}, index=["ours", "clip"])
+    return pd.DataFrame({"mAP": [0.71, 0.64], "F1": [0.68, 0.62]}, index=["ours", "resnet"])
 
 
 def table_figure():
@@ -460,5 +460,5 @@ def table_figure():
     figure, axes = plt.subplots()
     axes.axis("off")
     axes.table(cellText=[["0.712", "0.684"], ["0.641", "0.622"]], colLabels=["mAP", "F1"],
-               rowLabels=["ours", "clip"])
+               rowLabels=["ours", "resnet"])
     return figure

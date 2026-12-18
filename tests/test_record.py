@@ -34,18 +34,18 @@ def legacy(exps, name="reb-edges-v7", **spec):
 # ── exp.record ───────────────────────────────────────────────────────────────
 
 def test_record_writes_a_finished_run(exps):
-    e = exp.record("survey/table3", step="vit", factors={"res": 512},
-                   results={"auc": 0.91}, note="table 3")
-    assert e.status == "done" and e.results() == {"vit": {"auc": 0.91}}
-    exp.record("survey/table3", step="clip", factors={"res": 224}, results={"auc": 0.88})
-    e = exp.open("survey/table3")
-    assert [s["name"] for s in e.steps()] == ["vit", "clip"]
-    assert exp.get("survey/table3/clip") == {"auc": 0.88}
+    e = exp.record("survey/table1", step="vit", factors={"res": 384},
+                   results={"auc": 0.83}, note="table 1")
+    assert e.status == "done" and e.results() == {"vit": {"auc": 0.83}}
+    exp.record("survey/table1", step="resnet", factors={"res": 256}, results={"auc": 0.79})
+    e = exp.open("survey/table1")
+    assert [s["name"] for s in e.steps()] == ["vit", "resnet"]
+    assert exp.get("survey/table1/resnet") == {"auc": 0.79}
     record = projects.record(e, {"name": "survey"})
     assert record["origin"] == "recorded" and record["status"] == "done"
-    assert record["factors"] == {"vit.res": 512, "clip.res": 224}
-    assert record["results"] == {"vit.auc": 0.91, "clip.auc": 0.88}
-    assert record["note"] == "table 3"
+    assert record["factors"] == {"vit.res": 384, "resnet.res": 256}
+    assert record["results"] == {"vit.auc": 0.83, "resnet.auc": 0.79}
+    assert record["note"] == "table 1"
 
 
 def test_record_again_replaces_the_step_and_keeps_the_former(exps):
@@ -155,10 +155,10 @@ def test_import_store_space(exps, tmp_path):
     store = stores.open(tmp_path / "store")
     store.declare("results/scores", cost="cheap")
     store.put("results/scores", ["vit", "coco"], {"auc": 0.9}, version="v1")
-    store.put("results/scores", ["clip", "coco"], {"auc": 0.8}, version="v1")
+    store.put("results/scores", ["resnet", "coco"], {"auc": 0.8}, version="v1")
     e = exp.import_store("results/scores", store=store)
     assert e.name == "imported/results/scores"
-    assert exp.get(f"{e.name}/results") == {"vit/coco": {"auc": 0.9}, "clip/coco": {"auc": 0.8}}
+    assert exp.get(f"{e.name}/results") == {"vit/coco": {"auc": 0.9}, "resnet/coco": {"auc": 0.8}}
     record = projects.record(e, {"name": "survey"})
     assert record["origin"] == "imported" and record["imported"]["commit"] == "v1"
 

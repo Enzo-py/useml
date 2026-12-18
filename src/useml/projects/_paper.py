@@ -2,16 +2,16 @@
 
 Tag the runs of a table with its name, when they are declared or recorded:
 
-    exp.experience("eval/vit", tags={"paper": "tab3", "label": "ViT-L",
+    exp.experience("eval/vit", tags={"paper": "tab1", "label": "ViT-L",
                                         "cite": "dosovitskiy2021image"})
-    exp.record("survey/clip", results={...}, tags={"paper": ["tab3", "fig2"], "label": "CLIP"})
+    exp.record("survey/resnet", results={...}, tags={"paper": ["tab1", "fig2"], "label": "ResNet"})
 
 Then every number of the table can be traced to its run, and the table exported:
 
     useml project paper                      # the tables and their runs
-    useml project paper tab3                 # one row per run, the results as columns
-    useml project paper tab3 --latex         # booktabs, best in bold, second underlined
-    useml project paper tab3 --latex --anonymous     # for a double-blind submission
+    useml project paper tab1                 # one row per run, the results as columns
+    useml project paper tab1 --latex         # booktabs, best in bold, second underlined
+    useml project paper tab1 --latex --anonymous     # for a double-blind submission
 
 `label` is the row's name in the paper (else the experience's name); `cite` adds
 `\\cite{…}` after it. ANONYMOUS: no `\\cite`, and the rows of the project's own methods

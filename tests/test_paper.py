@@ -11,7 +11,7 @@ from useml import exp, projects
 from useml.projects import _paper
 
 PROJECT = {"name": "survey", "focus": "edges", "datasets": ["coco"],
-           "methods": {"edges": {"status": "active"}, "clip": {"status": "reference"}}}
+           "methods": {"edges": {"status": "active"}, "resnet": {"status": "reference"}}}
 
 
 def run(experience, method, results, tags=None, ended=1.0, factors=None):
@@ -25,41 +25,41 @@ def run(experience, method, results, tags=None, ended=1.0, factors=None):
 RECORDS = [
     run("internal/edges-v7", "edges", {"eval.auc": 0.91, "eval.n_test": 500.0, "train.loss.best": 0.2,
                                         "train.loss.last": 0.25},
-        {"paper": "tab3"}, factors={"train.lr": 0.001, "train.model": "edges_internal_v7"}),
+        {"paper": "tab1"}, factors={"train.lr": 0.001, "train.model": "edges_internal_v7"}),
     run("internal/edges-v6", "edges", {"eval.auc": 0.89, "eval.n_test": 500.0},
-        {"paper": "tab3, fig2"}, factors={"train.lr": 0.01, "train.model": "edges_internal_v6"}),
-    run("base/clip", "clip", {"eval.auc": 0.85, "eval.n_test": 500.0},
-        {"paper": ["tab3"], "label": "CLIP", "cite": "radford2021"}),
-    run("base/clip-old", "clip", {"eval.auc": 0.1}, {"paper": "tab3"}, ended=0.5),
-    run("other", "clip", {"eval.auc": 0.99}),
+        {"paper": "tab1, fig2"}, factors={"train.lr": 0.01, "train.model": "edges_internal_v6"}),
+    run("base/resnet", "resnet", {"eval.auc": 0.85, "eval.n_test": 500.0},
+        {"paper": ["tab1"], "label": "ResNet", "cite": "he2016"}),
+    run("base/resnet-old", "resnet", {"eval.auc": 0.1}, {"paper": "tab1"}, ended=0.5),
+    run("other", "resnet", {"eval.auc": 0.99}),
 ]
 
 
 def test_tables_group_tagged_runs_newest_first():
     found = _paper.tables(RECORDS)
-    assert set(found) == {"tab3", "fig2"}
-    assert [r["experience"] for r in found["tab3"]] == [
-        "internal/edges-v7", "internal/edges-v6", "base/clip", "base/clip-old"]
+    assert set(found) == {"tab1", "fig2"}
+    assert [r["experience"] for r in found["tab1"]] == [
+        "internal/edges-v7", "internal/edges-v6", "base/resnet", "base/resnet-old"]
 
 
 def test_table_columns_ranks_and_labels():
-    data = _paper.table(RECORDS, "tab3", project=PROJECT)
+    data = _paper.table(RECORDS, "tab1", project=PROJECT)
     assert data["columns"] == ["eval.auc"]            # no count; the curve only half the rows have
     assert data["factors"] == ["train.lr", "train.model"]
     rows = {r["label"]: r for r in data["rows"]}
     assert rows["internal/edges-v7"]["best"] == {"eval.auc": 0}
     assert rows["internal/edges-v6"]["best"] == {"eval.auc": 1}
-    assert rows["CLIP"]["cite"] == "radford2021" and rows["CLIP"]["experience"] == "base/clip"
+    assert rows["ResNet"]["cite"] == "he2016" and rows["ResNet"]["experience"] == "base/resnet"
     latex = _paper.to_latex(data)
     assert "\\textbf{0.91}" in latex and "\\underline{0.89}" in latex
-    assert "CLIP~\\cite{radford2021}" in latex and "internal/edges-v7" in latex
+    assert "ResNet~\\cite{he2016}" in latex and "internal/edges-v7" in latex
     assert "**0.91**" in _paper.to_markdown(data)
 
 
 def test_anonymous_table_hides_internal_names_and_cites():
-    data = _paper.table(RECORDS, "tab3", project=PROJECT, anonymous=True)
+    data = _paper.table(RECORDS, "tab1", project=PROJECT, anonymous=True)
     labels = [r["label"] for r in data["rows"]]
-    assert labels == ["Ours", "Ours (2)", "CLIP", "Baseline A"]
+    assert labels == ["Ours", "Ours (2)", "ResNet", "Baseline A"]
     latex = _paper.to_latex(data)
     for secret in ("internal", "edges", "cite", "radford"):
         assert secret not in latex

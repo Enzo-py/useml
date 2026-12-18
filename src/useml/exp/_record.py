@@ -4,8 +4,8 @@ Three ways in, one result: a real useml experience on disk (`experience.json`, `
 `steps/<name>/done.json`), so `exp.get`, `exp.open(...).results()`, `useml project show` and
 the dashboard read it like any other run.
 
-    exp.record("survey/table3", step="vit", factors={"res": 512},
-               results={"auc": 0.91}, figures={"roc": fig})
+    exp.record("survey/table1", step="vit", factors={"res": 384},
+               results={"auc": 0.83}, figures={"roc": fig})
         A run made by hand, in a notebook or a script. The notebook (or script) is
         fingerprinted and the git state recorded, as for a launched run. Recording again
         under the same name and step replaces that step (the former folder is set aside,
